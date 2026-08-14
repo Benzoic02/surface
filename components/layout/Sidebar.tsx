@@ -76,18 +76,16 @@ const NAV_ITEMS = [
   { label: "Settings", icon: Settings, href: "/settings" },
 ];
 
-const getInitialSidebarExpanded = () => {
-  if (typeof window === "undefined") {
-    return true;
-  }
-
-  const stored = window.localStorage.getItem("sidebarExpanded");
-  return stored !== null ? stored === "true" : true;
-};
-
 export default function Sidebar() {
   const pathname = usePathname();
-  const [expanded, setExpanded] = useState(getInitialSidebarExpanded);
+  const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("sidebarExpanded");
+    if (stored !== null) {
+      setExpanded(stored === "true");
+    }
+  }, []);
 
   useEffect(() => {
     window.localStorage.setItem("sidebarExpanded", expanded.toString());
