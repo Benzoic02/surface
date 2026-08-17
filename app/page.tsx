@@ -120,7 +120,7 @@ function StatCard({
   value,
   detail,
 }: {
-  icon: ComponentType<any>;
+  icon: ComponentType<{ className?: string }>;
   label: string;
   value: string;
   detail?: string;

@@ -72,7 +72,7 @@ export default function LoginPage() {
       default:
         return <LoginScreen onContinue={() => setAuthState(STATES.connecting)} />;
     }
-  }, [authState, selectedRepos]);
+  }, [authState, router, selectedRepos]);
 
   return (
     <main className="grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">
