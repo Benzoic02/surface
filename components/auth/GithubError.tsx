@@ -17,7 +17,7 @@ export function GitHubError({ onRetry, onBack }: GitHubErrorProps) {
           GitHub connection failed.
         </h1>
         <p className="mt-4 text-body text-content-secondary">
-          We couldn't complete the connection. Please try again.
+          We couldn&apos;t complete the connection. Please try again.
         </p>
 
         <div className="mt-5 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">

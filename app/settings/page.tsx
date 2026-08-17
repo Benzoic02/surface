@@ -1,16 +1,9 @@
 import AppShell from "@/components/layout/AppShell";
 import Image from "next/image";
 import {
-  AlertTriangle,
-  CheckCircle2,
   CreditCard,
   LogOut,
-  Lock,
-  Mail,
   Settings as SettingsIcon,
-  Shield,
-  Sparkles,
-  User,
 } from "lucide-react";
 
 const profilePhotoSrc = "/profile-photo.png";

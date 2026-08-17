@@ -81,7 +81,7 @@ const historicalInsights = [
   "High-risk PRs are being identified with increasing consistency across all major repositories.",
 ];
 
-function LineChart({ data, color = "#42F5C8", accent = "#D0FFF6" }: { data: Array<{ label: string; value: number }>; color?: string; accent?: string }) {
+function LineChart({ data, color = "#42F5C8" }: { data: Array<{ label: string; value: number }>; color?: string }) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const gradientId = useId();
   const width = 480;
