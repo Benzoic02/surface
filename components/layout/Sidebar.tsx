@@ -268,10 +268,10 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-1.5 w-full mt-2 pl-14">
               <Link
                 href="/settings"
-                className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+                className="text-[11px] font-medium text-teal hover:text-teal/80 transition-colors"
               >
                 Profile
               </Link>
@@ -279,20 +279,18 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
                 type="button"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-[11px] font-medium text-[#FF0066] hover:text-[#FF0066]/80 transition-colors text-left disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {signingOut ? "Signing out" : "Log out"}
               </button>
+            </div>
+            <div className="mt-4 flex justify-end">
               <button
                 type="button"
                 onClick={handleToggleSidebar}
-                className="flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+                className="flex items-center justify-center rounded-[4px] px-2 py-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
               >
-                {expanded ? (
-                  <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
-                ) : (
-                  <SidebarToggleInIcon className="h-[18px] w-[18px]" />
-                )}
+                <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
               </button>
             </div>
           </div>
