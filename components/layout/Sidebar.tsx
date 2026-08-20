@@ -268,10 +268,10 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 w-full mt-2 pl-14">
+            <div className="flex items-center gap-3 mt-3 px-3">
               <Link
                 href="/settings"
-                className="text-[11px] font-medium text-teal hover:text-teal/80 transition-colors"
+                className="text-[11px] font-medium text-content-muted hover:text-content-primary transition-colors"
               >
                 Profile
               </Link>
@@ -279,12 +279,12 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
                 type="button"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="text-[11px] font-medium text-[#FF0066] hover:text-[#FF0066]/80 transition-colors text-left disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-[11px] font-medium text-[#FF0066] hover:text-[#FF0066]/80 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {signingOut ? "Signing out" : "Log out"}
               </button>
             </div>
-            <div className="mt-4 flex justify-end">
+            <div className="mt-2 flex justify-end px-2">
               <button
                 type="button"
                 onClick={handleToggleSidebar}
