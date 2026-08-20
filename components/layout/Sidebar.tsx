@@ -244,8 +244,8 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
       </div>
 
       <div className="border-t border-border p-3">
-        <div className="flex items-center justify-between gap-2">
-          {expanded && (
+        {expanded ? (
+          <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[4px] px-3 py-2">
               <div className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded-full bg-bg-primary">
                 {user?.avatarUrl ? (
@@ -267,36 +267,46 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
                 <p className="truncate text-xs text-content-muted">{user?.username ? `@${user.username}` : user?.email || "Authenticated"}</p>
               </div>
             </div>
-          )}
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/settings"
-              className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
-            >
-              Profile
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {signingOut ? "Signing out" : "Log out"}
-            </button>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/settings"
+                className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+              >
+                Profile
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {signingOut ? "Signing out" : "Log out"}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleSidebar}
+                className="flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+              >
+                {expanded ? (
+                  <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
+                ) : (
+                  <SidebarToggleInIcon className="h-[18px] w-[18px]" />
+                )}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={handleToggleSidebar}
               className="flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
             >
-              {expanded ? (
-                <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
-              ) : (
-                <SidebarToggleInIcon className="h-[18px] w-[18px]" />
-              )}
+              <SidebarToggleInIcon className="h-[18px] w-[18px]" />
             </button>
           </div>
-        </div>
+        )}
       </div>
     </aside>
   );
