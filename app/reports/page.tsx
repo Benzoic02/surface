@@ -1,5 +1,7 @@
+import { redirect } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import SurfaceScore from "@/components/ui/SurfaceScore";
+import { getCurrentUser } from "@/lib/auth/get-current-user";
 
 const report = {
   prNumber: 1492,
@@ -76,9 +78,22 @@ const report = {
   ],
 };
 
-export default function ReportsPage() {
+export default async function ReportsPage() {
+  const { user } = await getCurrentUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
   return (
-    <AppShell>
+    <AppShell
+      user={{
+        displayName: user.displayName,
+        username: user.username,
+        email: user.email,
+        avatarUrl: user.avatarUrl,
+      }}
+    >
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-2 py-2 sm:px-4 lg:px-0">
         <section className="rounded-[4px] border border-border bg-bg-elevated p-8 shadow-card sm:p-10">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">

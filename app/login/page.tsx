@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { GitHubConnecting } from "@/components/auth/GithubConnecting";
@@ -8,6 +8,7 @@ import { GitHubConnect } from "@/components/auth/GithubConnect";
 import { GitHubError } from "@/components/auth/GithubError";
 import { GitHubReady } from "@/components/auth/GitHubReady";
 import { RepositorySelector } from "@/components/auth/RepositorySelector";
+import { createClient } from "@/lib/supabase/client";
 
 const STATES = {
   login: "login",
@@ -24,6 +25,51 @@ export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
   const [selectedRepos, setSelectedRepos] = useState<string[]>(["api-server"]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const redirectIfSignedIn = async () => {
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!isMounted) {
+        return;
+      }
+
+      if (session) {
+        router.replace("/dashboard");
+      }
+    };
+
+    void redirectIfSignedIn();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
+
+  const handleGitHubLogin = useCallback(async () => {
+    setAuthState(STATES.connecting);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "github",
+        options: {
+          redirectTo: "http://localhost:3000/auth/callback",
+        },
+      });
+
+      if (error) {
+        setAuthState(STATES.error);
+      }
+    } catch {
+      setAuthState(STATES.error);
+    }
+  }, []);
 
   const visibleContent = useMemo(() => {
     switch (authState) {
@@ -61,7 +107,7 @@ export default function LoginPage() {
           />
         );
       case STATES.ready:
-        return <GitHubReady onContinue={() => router.push("/")} />;
+        return <GitHubReady onContinue={() => router.push("/dashboard")} />;
       case STATES.error:
         return (
           <GitHubError
@@ -70,9 +116,9 @@ export default function LoginPage() {
           />
         );
       default:
-        return <LoginScreen onContinue={() => setAuthState(STATES.connecting)} />;
+        return <LoginScreen onContinue={handleGitHubLogin} />;
     }
-  }, [authState, router, selectedRepos]);
+  }, [authState, handleGitHubLogin, router, selectedRepos]);
 
   return (
     <main className="grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">

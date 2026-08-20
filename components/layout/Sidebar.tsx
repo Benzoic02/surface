@@ -2,13 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   FolderGit2,
   FileText,
   Settings,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+
+export type SidebarUser = {
+  displayName: string;
+  username?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+};
 
 const SidebarToggleInIcon = ({ className = "" }) => (
   <svg
@@ -104,7 +112,7 @@ const AnalyticsIcon = ({ size = 18, className = "" }) => (
 );
 
 const NAV_ITEMS = [
-  { label: "Dashboard", icon: DashboardIcon, href: "/" },
+  { label: "Dashboard", icon: DashboardIcon, href: "/dashboard" },
   { label: "Repositories", icon: FolderGit2, href: "/repositories" },
   { label: "Reports", icon: FileText, href: "/reports" },
   { label: "Analytics", icon: AnalyticsIcon, href: "/analytics" },
@@ -139,8 +147,10 @@ function subscribeToSidebarExpanded(callback: () => void) {
   };
 }
 
-export default function Sidebar() {
+export default function Sidebar({ user }: { user?: SidebarUser | null }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
   const expanded = useSyncExternalStore(
     subscribeToSidebarExpanded,
     getSidebarExpandedSnapshot,
@@ -161,6 +171,24 @@ export default function Sidebar() {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextValue));
     window.dispatchEvent(new Event("surface:sidebar-expanded"));
   };
+
+  const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signOut();
+
+      if (!error) {
+        router.replace("/login");
+        return;
+      }
+    } catch {
+      // Preserve the UI and allow the user to retry.
+    }
+
+    setSigningOut(false);
+  }, [router]);
 
   return (
     <aside
@@ -216,37 +244,58 @@ export default function Sidebar() {
       </div>
 
       <div className="border-t border-border p-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           {expanded && (
-            <div className="flex items-center gap-3 rounded-[4px] px-3 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[4px] px-3 py-2">
               <div className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded-full bg-bg-primary">
-                <Image
-                  src="/profile-photo.png"
-                  alt="Profile photo"
-                  width={768}
-                  height={768}
-                  className="h-full w-full object-cover"
-                  style={{ imageRendering: "pixelated" }}
-                  unoptimized
-                />
+                {user?.avatarUrl ? (
+                  <Image
+                    src={user.avatarUrl}
+                    alt={`${user.displayName} avatar`}
+                    width={32}
+                    height={32}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-bg-hover text-[10px] font-semibold text-content-secondary">
+                    {user?.displayName?.slice(0, 2).toUpperCase() || "SU"}
+                  </div>
+                )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-small font-medium text-content-primary">Sushant B.</p>
-                <p className="truncate text-xs text-content-muted">Admin</p>
+                <p className="truncate text-small font-medium text-content-primary">{user?.displayName || "Surface user"}</p>
+                <p className="truncate text-xs text-content-muted">{user?.username ? `@${user.username}` : user?.email || "Authenticated"}</p>
               </div>
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleToggleSidebar}
-            className="ml-auto flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
-          >
-            {expanded ? (
-              <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
-            ) : (
-              <SidebarToggleInIcon className="h-[18px] w-[18px]" />
-            )}
-          </button>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+            >
+              Profile
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1.5 text-[10px] uppercase tracking-wide text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {signingOut ? "Signing out" : "Log out"}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              className="flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+            >
+              {expanded ? (
+                <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
+              ) : (
+                <SidebarToggleInIcon className="h-[18px] w-[18px]" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </aside>
