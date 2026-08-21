@@ -198,12 +198,12 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
     >
       <div>
         <div className="flex items-center gap-3 px-5 py-4">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden">
+          <div className="flex h-[34px] w-[34px] flex-shrink-0 items-center justify-center overflow-hidden">
             <Image
               src="/surface_logo.svg"
               alt="Surface logo"
-              width={30}
-              height={30}
+              width={28}
+              height={28}
               className="h-full w-full object-contain"
             />
           </div>

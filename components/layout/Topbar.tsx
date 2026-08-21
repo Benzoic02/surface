@@ -1,11 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { Bell, ChevronDown, Search } from "lucide-react";
-import type { SidebarUser } from "./Sidebar";
 
-export default function Topbar({ user }: { user?: SidebarUser | null }) {
+export default function Topbar() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -30,27 +28,6 @@ export default function Topbar({ user }: { user?: SidebarUser | null }) {
       </button>
 
       <div className="flex items-center gap-3">
-        {user ? (
-          <div className="hidden items-center gap-2 rounded-[4px] border border-border bg-bg-elevated px-2.5 py-1.5 sm:flex">
-            {user.avatarUrl ? (
-              <div className="relative h-7 w-7 overflow-hidden rounded-full">
-                <Image
-                  src={user.avatarUrl}
-                  alt={`${user.displayName} avatar`}
-                  width={28}
-                  height={28}
-                  className="h-7 w-7 object-cover"
-                />
-              </div>
-            ) : (
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-bg-hover text-[10px] font-semibold text-content-secondary">
-                {user.displayName.slice(0, 2).toUpperCase()}
-              </div>
-            )}
-            <span className="text-small font-medium text-content-primary">{user.displayName}</span>
-          </div>
-        ) : null}
-
         <label className="flex items-center gap-2 rounded-[4px] border border-border bg-bg-elevated px-3 py-2 text-small text-content-muted">
           <Search size={16} strokeWidth={2} className="text-content-muted" />
           <input
