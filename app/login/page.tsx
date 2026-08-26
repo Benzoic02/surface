@@ -56,10 +56,12 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "github",
         options: {
-          redirectTo: "http://localhost:3000/auth/callback",
+          redirectTo,
+          scopes: "read:user user:email repo read:org",
         },
       });
 

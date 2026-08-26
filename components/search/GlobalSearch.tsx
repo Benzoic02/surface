@@ -1,8 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
 import { SEARCHABLE_PAGES } from "@/lib/search/pages";
 import { flattenResults, searchCatalog } from "@/lib/search/match";
@@ -17,9 +26,12 @@ const EMPTY_CATALOG: SearchCatalog = {
   github: { available: false, reason: null },
 };
 
+const subscribeToPlatform = () => () => {};
+const getIsMacSnapshot = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+const getServerIsMacSnapshot = () => false;
+
 export default function GlobalSearch() {
   const router = useRouter();
-  const pathname = usePathname();
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -31,6 +43,7 @@ export default function GlobalSearch() {
   const [recent, setRecent] = useState<RecentSearchItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [panelRect, setPanelRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  const isMac = useSyncExternalStore(subscribeToPlatform, getIsMacSnapshot, getServerIsMacSnapshot);
 
   const trimmedQuery = query.trim();
   const grouped = useMemo(() => searchCatalog(catalog, trimmedQuery), [catalog, trimmedQuery]);
@@ -106,12 +119,13 @@ export default function GlobalSearch() {
   const openPanel = useCallback(() => {
     setOpen(true);
     setRecent(readRecentSearchItems());
+    setActiveId((visibleItems[0]?.id ?? null) || null);
     updatePanelPosition();
 
     if (status === "idle" || status === "error") {
       void loadCatalog();
     }
-  }, [loadCatalog, status, updatePanelPosition]);
+  }, [loadCatalog, status, updatePanelPosition, visibleItems]);
 
   const closePanel = useCallback(() => {
     setOpen(false);
@@ -119,7 +133,7 @@ export default function GlobalSearch() {
   }, []);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         inputRef.current?.focus();
@@ -130,10 +144,6 @@ export default function GlobalSearch() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [openPanel]);
-
-  useEffect(() => {
-    closePanel();
-  }, [pathname, closePanel]);
 
   useEffect(() => {
     if (!open) {
@@ -167,17 +177,6 @@ export default function GlobalSearch() {
     };
   }, [open, updatePanelPosition]);
 
-  useEffect(() => {
-    if (visibleItems.length === 0) {
-      setActiveId(null);
-      return;
-    }
-
-    if (!activeId || !visibleItems.some((item) => item.id === activeId)) {
-      setActiveId(visibleItems[0]?.id ?? null);
-    }
-  }, [activeId, visibleItems]);
-
   const selectItem = useCallback(
     (item: RankedSearchHit | RecentSearchItem) => {
       writeRecentSearchItem({
@@ -195,7 +194,7 @@ export default function GlobalSearch() {
     [closePanel, router],
   );
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       closePanel();
@@ -211,11 +210,16 @@ export default function GlobalSearch() {
       return;
     }
 
-    const index = visibleItems.findIndex((item) => item.id === activeId);
+    if (visibleItems.length === 0) {
+      return;
+    }
+
+    const currentIndex = activeId ? visibleItems.findIndex((item) => item.id === activeId) : -1;
+    const safeIndex = currentIndex >= 0 ? currentIndex : 0;
 
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      const next = visibleItems[Math.min(index + 1, visibleItems.length - 1)];
+      const next = visibleItems[Math.min(safeIndex + 1, visibleItems.length - 1)];
       if (next) {
         setActiveId(next.id);
       }
@@ -224,7 +228,7 @@ export default function GlobalSearch() {
 
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      const previous = visibleItems[Math.max(index - 1, 0)];
+      const previous = visibleItems[Math.max(safeIndex - 1, 0)];
       if (previous) {
         setActiveId(previous.id);
       }
@@ -233,7 +237,7 @@ export default function GlobalSearch() {
 
     if (event.key === "Enter") {
       event.preventDefault();
-      const selected = visibleItems.find((item) => item.id === activeId) ?? visibleItems[0];
+      const selected = visibleItems[currentIndex >= 0 ? currentIndex : 0];
       if (selected) {
         selectItem(selected);
       }
@@ -252,7 +256,7 @@ export default function GlobalSearch() {
 
   return (
     <div ref={rootRef} className="relative">
-      <label className="flex items-center gap-2 rounded-[4px] border border-border bg-bg-elevated px-3 py-2 text-small text-content-muted">
+      <label className="flex items-center gap-1.5 rounded-[4px] border border-border bg-bg-elevated px-2.5 py-1.5 text-small text-content-muted">
         <Search size={16} strokeWidth={2} className="flex-shrink-0 text-content-muted" />
         <input
           ref={inputRef}
@@ -263,20 +267,22 @@ export default function GlobalSearch() {
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={activeId ? `search-option-${activeId}` : undefined}
-          placeholder="Search repositories, pull requests..."
+          placeholder="Search..."
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            const nextQuery = event.target.value;
+            setQuery(nextQuery);
+            setActiveId(nextQuery.trim() ? visibleItems[0]?.id ?? null : null);
             if (!open) {
               openPanel();
             }
           }}
           onFocus={openPanel}
           onKeyDown={handleKeyDown}
-          className="w-40 border-0 bg-transparent text-small text-content-primary outline-none placeholder:text-content-muted sm:w-56"
+          className="w-28 border-0 bg-transparent text-small text-content-primary outline-none placeholder:text-content-muted sm:w-36"
         />
-        <span className="ml-1 hidden text-[10px] uppercase tracking-wide text-content-muted sm:block">
-          Ctrl+K
+        <span className="ml-0.5 hidden text-[10px] tracking-wide text-content-muted sm:block">
+          {isMac ? "⌘+K" : "Ctrl+K"}
         </span>
       </label>
 

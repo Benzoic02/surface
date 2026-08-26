@@ -1,0 +1,44 @@
+import type { SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
+
+export type SurfaceAnalysisSeverity = "low" | "medium" | "high" | "critical";
+export type SurfaceAnalysisCategory =
+  | "security"
+  | "correctness"
+  | "regression"
+  | "performance"
+  | "data_integrity"
+  | "compatibility"
+  | "maintainability";
+
+export type SurfaceAnalysisFinding = {
+  severity: SurfaceAnalysisSeverity;
+  category: SurfaceAnalysisCategory;
+  title: string;
+  explanation: string;
+  filePath: string;
+  startLine: number | null;
+  endLine: number | null;
+  evidence: string;
+  suggestedFix: string | null;
+  confidence: number;
+};
+
+export type SurfaceAnalysisResult = {
+  pullRequest: {
+    id: string;
+    number: number;
+    repositoryFullName: string;
+  };
+  repository: {
+    owner: string;
+    name: string;
+    fullName: string;
+  };
+  provider: string;
+  model: string;
+  analyzedAt: string;
+  status: "completed";
+  context: SurfacePullRequestAnalysisInput["completeness"];
+  summary: string;
+  findings: SurfaceAnalysisFinding[];
+};

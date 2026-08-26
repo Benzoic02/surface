@@ -31,14 +31,6 @@ export function SearchResults({
   githubReason: "ok" | "no_token" | "github_error" | null;
 }) {
   if (mode === "recent") {
-    const pages = SEARCHABLE_PAGES.map((page) => ({
-      kind: "page" as const,
-      id: page.id,
-      title: page.label,
-      subtitle: "Page",
-      href: page.href,
-    }));
-
     return (
       <div className="max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto py-2">
         {recent.length > 0 ? (
@@ -50,13 +42,6 @@ export function SearchResults({
             onSelect={onSelect}
           />
         ) : null}
-        <ResultGroup
-          label="Quick navigation"
-          items={pages}
-          activeId={activeId}
-          onHover={onHover}
-          onSelect={onSelect}
-        />
         {githubReason === "no_token" ? (
           <p className="px-3 pt-2 text-caption text-content-muted">
             Repository and pull request search needs a GitHub session token. Sign in with GitHub again if results are missing.
@@ -79,7 +64,9 @@ export function SearchResults({
 
   return (
     <div className="max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto py-2">
-      <p className="px-3 pb-2 text-caption uppercase tracking-[0.18em] text-content-muted">Search results</p>
+      <p className="px-3 pb-2 text-caption uppercase tracking-[0.18em] text-content-muted">
+        Showing: {groups.map((group) => group.label).join(" • ")}
+      </p>
       {groups.map((group) => (
         <ResultGroup
           key={group.label}

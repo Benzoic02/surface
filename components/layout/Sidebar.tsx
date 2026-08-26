@@ -2,14 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   FolderGit2,
   FileText,
   Settings,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 
 export type SidebarUser = {
   displayName: string;
@@ -17,7 +16,6 @@ export type SidebarUser = {
   email?: string | null;
   avatarUrl?: string | null;
 };
-
 const SidebarToggleInIcon = ({ className = "" }) => (
   <svg
     viewBox="0 0 64 64"
@@ -119,18 +117,23 @@ const NAV_ITEMS = [
   { label: "Settings", icon: Settings, href: "/settings" },
 ];
 
-const SIDEBAR_STORAGE_KEY = "sidebarExpanded";
+const SIDEBAR_MODE_KEY = "sidebarMode";
+type SidebarMode = "expanded" | "collapsed" | "hover";
 
-function getSidebarExpandedSnapshot() {
+function getSidebarModeSnapshot(): SidebarMode {
   if (typeof window === "undefined") {
-    return true;
+    return "collapsed";
   }
 
-  const stored = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
-  return stored === null ? true : stored === "true";
+  const stored = window.localStorage.getItem(SIDEBAR_MODE_KEY);
+  if (stored === "expanded" || stored === "collapsed" || stored === "hover") {
+    return stored;
+  }
+
+  return "hover";
 }
 
-function subscribeToSidebarExpanded(callback: () => void) {
+function subscribeToSidebarMode(callback: () => void) {
   if (typeof window === "undefined") {
     return () => {};
   }
@@ -139,23 +142,49 @@ function subscribeToSidebarExpanded(callback: () => void) {
   const handleCustom = () => callback();
 
   window.addEventListener("storage", handleStorage);
-  window.addEventListener("surface:sidebar-expanded", handleCustom);
+  window.addEventListener("surface:sidebar-mode", handleCustom);
 
   return () => {
     window.removeEventListener("storage", handleStorage);
-    window.removeEventListener("surface:sidebar-expanded", handleCustom);
+    window.removeEventListener("surface:sidebar-mode", handleCustom);
   };
 }
 
-export default function Sidebar({ user }: { user?: SidebarUser | null }) {
+export default function Sidebar() {
   const pathname = usePathname();
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-  const expanded = useSyncExternalStore(
-    subscribeToSidebarExpanded,
-    getSidebarExpandedSnapshot,
-    () => true,
+  const sidebarMode = useSyncExternalStore(
+    subscribeToSidebarMode,
+    getSidebarModeSnapshot,
+    () => "hover",
   );
+  const [isHoveringSidebar, setIsHoveringSidebar] = useState(false);
+  const [showSidebarControl, setShowSidebarControl] = useState(false);
+  const sidebarControlRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSidebarControl) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (sidebarControlRef.current && !sidebarControlRef.current.contains(event.target as Node)) {
+        setShowSidebarControl(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [showSidebarControl]);
+
+  const expanded = sidebarMode === "expanded" || (sidebarMode === "hover" && isHoveringSidebar);
+
+  const setSidebarMode = (mode: SidebarMode) => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(SIDEBAR_MODE_KEY, mode);
+    window.dispatchEvent(new Event("surface:sidebar-mode"));
+    setShowSidebarControl(false);
+  };
 
   const handleNavItemClick = () => {
     // Allow navigation to happen normally.
@@ -163,36 +192,27 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
   };
 
   const handleToggleSidebar = () => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const nextValue = !expanded;
-    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextValue));
-    window.dispatchEvent(new Event("surface:sidebar-expanded"));
+    const nextMode = sidebarMode === "expanded" ? "collapsed" : "expanded";
+    setSidebarMode(nextMode);
   };
 
-  const handleSignOut = useCallback(async () => {
-    setSigningOut(true);
-
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.signOut();
-
-      if (!error) {
-        router.replace("/login");
-        return;
-      }
-    } catch {
-      // Preserve the UI and allow the user to retry.
+  const handleSidebarMouseEnter = () => {
+    if (sidebarMode === "hover") {
+      setIsHoveringSidebar(true);
     }
+  };
 
-    setSigningOut(false);
-  }, [router]);
+  const handleSidebarMouseLeave = () => {
+    if (sidebarMode === "hover") {
+      setIsHoveringSidebar(false);
+    }
+  };
 
   return (
     <aside
-      className={`flex h-screen flex-shrink-0 flex-col justify-between border-r border-border bg-bg-primary transition-all duration-200 ${
+      onMouseEnter={handleSidebarMouseEnter}
+      onMouseLeave={handleSidebarMouseLeave}
+      className={`flex h-screen flex-shrink-0 flex-col justify-between border-r border-border bg-bg-primary transition-all duration-400 ease-out ${
         expanded ? "w-[240px]" : "w-[72px]"
       }`}
     >
@@ -243,68 +263,58 @@ export default function Sidebar({ user }: { user?: SidebarUser | null }) {
         </nav>
       </div>
 
-      <div className="border-t border-border p-3">
-        {expanded ? (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[4px] px-3 py-2">
-              <div className="flex h-8 w-8 flex-shrink-0 overflow-hidden rounded-full bg-bg-primary">
-                {user?.avatarUrl ? (
-                  <Image
-                    src={user.avatarUrl}
-                    alt={`${user.displayName} avatar`}
-                    width={32}
-                    height={32}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-bg-hover text-[10px] font-semibold text-content-secondary">
-                    {user?.displayName?.slice(0, 2).toUpperCase() || "SU"}
-                  </div>
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-small font-medium text-content-primary">{user?.displayName || "Surface user"}</p>
-                <p className="truncate text-xs text-content-muted">{user?.username ? `@${user.username}` : user?.email || "Authenticated"}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 mt-3 px-3">
-              <Link
-                href="/settings"
-                className="text-[11px] font-medium text-content-muted hover:text-content-primary transition-colors"
-              >
-                Profile
-              </Link>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                className="text-[11px] font-medium text-[#FF0066] hover:text-[#FF0066]/80 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {signingOut ? "Signing out" : "Log out"}
-              </button>
-            </div>
-            <div className="mt-2 flex justify-end px-2">
-              <button
-                type="button"
-                onClick={handleToggleSidebar}
-                className="flex items-center justify-center rounded-[4px] px-2 py-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
-              >
-                <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={handleToggleSidebar}
-              className="flex items-center justify-center rounded-[4px] px-3 py-2.5 text-small text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
-            >
+      <div className="relative border-t border-border p-3">
+        <div className="flex justify-start">
+          <button
+            type="button"
+            onClick={() => setShowSidebarControl((value) => !value)}
+            className="flex items-center justify-center rounded-[4px] p-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+            aria-label="Sidebar control"
+          >
+            {expanded ? (
+              <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
+            ) : (
               <SidebarToggleInIcon className="h-[18px] w-[18px]" />
-            </button>
+            )}
+          </button>
+        </div>
+
+        {showSidebarControl ? (
+          <div
+            ref={sidebarControlRef}
+            className="absolute bottom-14 left-3 w-[180px] rounded-[4px] border border-border bg-[#141414]/95 p-2 shadow-[0_12px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl transition-all duration-400 ease-out"
+          >
+            <div className="mb-2 px-1 text-[13px] font-medium text-content-secondary">Sidebar control</div>
+
+            <div className="space-y-1">
+              {[
+                { label: "Expanded", value: "expanded" },
+                { label: "Collapsed", value: "collapsed" },
+                { label: "Expand on hover", value: "hover" },
+              ].map(({ label, value }) => {
+                const checked = sidebarMode === value;
+
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSidebarMode(value as SidebarMode)}
+                    className={`flex w-full items-center gap-3 rounded-[4px] px-2 py-2 text-left text-[14px] transition-colors duration-150 ${
+                      checked ? "bg-bg-hover text-content-primary" : "text-content-muted hover:bg-bg-hover hover:text-content-primary"
+                    }`}
+                  >
+                    <span
+                      className={`h-3.5 w-3.5 rounded-full border ${
+                        checked ? "border-teal bg-teal" : "border-content-muted bg-transparent"
+                      }`}
+                    />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
+        ) : null}
       </div>
     </aside>
   );

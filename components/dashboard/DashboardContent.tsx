@@ -1,9 +1,14 @@
+"use client";
+
 import type { ComponentType } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/layout/AppShell";
 import RepositoryCard from "@/components/ui/RepositoryCard";
-import SurfaceScore from "@/components/ui/SurfaceScore";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
-import { FolderGit2, FileDiff } from "lucide-react";
+import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
+import { buildReportHref } from "@/lib/github/report-href";
+import { ChevronLeft, ChevronRight, ExternalLink, FileDiff, FolderGit2, GitPullRequest } from "lucide-react";
 
 function getMetadataValue(metadata: Record<string, unknown> | null | undefined, keys: string[]) {
   if (!metadata) {
@@ -23,8 +28,8 @@ function getMetadataValue(metadata: Record<string, unknown> | null | undefined, 
 function getDisplayName(user: AuthenticatedUser) {
   const metadata = user.userMetadata ?? {};
   const displayName =
-    getMetadataValue(metadata, ["full_name", "name", "user_name", "preferred_username"]) ??
     user.displayName ??
+    getMetadataValue(metadata, ["full_name", "name", "user_name", "preferred_username"]) ??
     (user.email ? user.email.split("@")[0] : "Surface user");
 
   return displayName;
@@ -82,32 +87,11 @@ const HighRiskPrsIcon = ({ className = "" }: { className?: string }) => (
   </svg>
 );
 
-const repositories = [
-  { name: "api-server", openPullRequests: 4, avgScore: 7.8, reviewTimeSavedHrs: 5.4, lastAnalyzed: "2 hours ago" },
-  { name: "web-frontend", openPullRequests: 3, avgScore: 6.4, reviewTimeSavedHrs: 3.2, lastAnalyzed: "40 minutes ago" },
-  { name: "mobile-app", openPullRequests: 2, avgScore: 9.1, reviewTimeSavedHrs: 2.1, lastAnalyzed: "1 day ago" },
-];
-
-const attentionQueue = [
-  { number: 1, severity: "critical", repo: "api-server", title: "Refactor authentication middleware", score: 9.4, reason: "Touches authentication logic and session management.", impact: "High risk review, should be audited first." },
-  { number: 2, severity: "high", repo: "billing", title: "Update payment processing logic", score: 8.7, reason: "Modifies retry logic and idempotency handling.", impact: "High-impact billing flow change." },
-  { number: 3, severity: "high", repo: "api-server", title: "Database schema migration", score: 8.1, reason: "Alters user and organization related tables.", impact: "Schema changes require careful review." },
-];
-
-const stats = {
-  prCount: 23,
-  highRisk: 7,
-  reviewTimeSavedHrs: 18.6,
-  linesToReview: 34,
-  changedLines: 428,
-  totalRepositories: repositories.length,
-};
-
 function StatCard({ icon: Icon, label, value, detail }: { icon: ComponentType<{ className?: string }>; label: string; value: string; detail?: string }) {
-  const iconColor = label === "High Risk PRs" ? "text-[#ff0066]" : "text-teal";
+  const iconColor = "text-teal";
 
   return (
-    <div className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
+    <div className="rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
       <div className="flex items-center gap-4">
         <div className={`flex h-12 w-12 items-center justify-center rounded-[4px] bg-bg-hover ${iconColor}`}>
           <Icon className="h-5 w-5" />
@@ -122,29 +106,29 @@ function StatCard({ icon: Icon, label, value, detail }: { icon: ComponentType<{ 
   );
 }
 
-function AttentionRowCard({ item }: { item: (typeof attentionQueue)[number] }) {
-  const accent = item.severity === "critical" ? "from-rose-500/10 to-rose-400/5 border-rose-500/20" : "from-amber-500/10 to-amber-400/5 border-amber-500/20";
-
+function AttentionRowCard({ item }: { item: AuthenticatedGitHubData["pullRequests"][number] }) {
   return (
-    <article className={`overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-6 shadow-card ${accent}`}>
+    <article className="overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-5 shadow-card">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3 text-caption uppercase tracking-[0.18em] text-content-muted">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal/10 text-sm font-semibold text-teal">
-              {item.number}
-            </span>
-            <span>{item.severity.toUpperCase()}</span>
-            <span>{item.repo}</span>
+            <span>PR #{item.number}</span>
+            <span>{item.repositoryFullName}</span>
+            <span>{item.state}</span>
           </div>
           <h3 className="mt-4 text-xl font-semibold text-content-primary">{item.title}</h3>
-          <p className="mt-3 text-small text-content-secondary">{item.reason}</p>
+          <p className="mt-3 text-small text-content-secondary">by {item.author ?? "Unknown author"}</p>
         </div>
 
         <div className="flex flex-col items-start gap-3 sm:items-end">
-          <SurfaceScore score={item.score} size="sm" />
-          <div className="rounded-[4px] border border-border bg-bg-primary px-4 py-3 text-xs text-content-muted text-right">
-            <p className="font-semibold text-content-primary">Why it matters</p>
-            <p className="mt-1 text-small">{item.impact}</p>
+          <span className="rounded-[4px] border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-small text-amber-400">
+            Not analyzed
+          </span>
+          <div className="text-right text-xs text-content-muted">
+            <p>Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
+            <a href={buildReportHref(item)} className="mt-2 inline-flex items-center gap-1 text-teal hover:underline">
+              Open report <ExternalLink size={13} />
+            </a>
           </div>
         </div>
       </div>
@@ -152,13 +136,20 @@ function AttentionRowCard({ item }: { item: (typeof attentionQueue)[number] }) {
   );
 }
 
-export default function DashboardContent({ user }: { user: AuthenticatedUser }) {
+export default function DashboardContent({ user, data }: { user: AuthenticatedUser; data: AuthenticatedGitHubData }) {
+  const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
   const avatarUrl = getAvatarUrl(user);
   const username =
     getMetadataValue(user.userMetadata ?? {}, ["user_name", "login", "preferred_username", "username"]) ??
     user.username ??
     (user.email ? user.email.split("@")[0] : null);
+  const repositoriesPerPage = 6;
+  const repositoryPageCount = Math.ceil(data.repositories.length / repositoriesPerPage);
+  const visibleRepositories = data.repositories.slice(
+    (repositoryPage - 1) * repositoriesPerPage,
+    repositoryPage * repositoriesPerPage,
+  );
 
   return (
     <AppShell
@@ -168,64 +159,113 @@ export default function DashboardContent({ user }: { user: AuthenticatedUser }) 
           : { displayName, username, email: user.email ?? null, avatarUrl: null }
       }
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="space-y-3">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="space-y-2">
           <h1 className="text-h2 font-semibold text-content-primary">Hey, {displayName} 👋</h1>
           <p className="text-body text-content-muted">
-            Surface has analyzed {stats.prCount} pull requests across {stats.totalRepositories} repositories.
+            {data.github.available
+              ? `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
+              : data.github.reason === "github_error"
+                ? "GitHub data could not be loaded right now."
+                : "Connect GitHub to see your repositories and pull requests."}
           </p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={FileDiff} label="PRs Analyzed" value={`${stats.prCount}`} />
-          <StatCard icon={HighRiskPrsIcon} label="High Risk PRs" value={`${stats.highRisk}`} />
-          <StatCard icon={ReviewTimeSavedIcon} label="Review Time Saved" value={`${stats.reviewTimeSavedHrs.toFixed(1)} hrs`} />
-          <StatCard
-            icon={FolderGit2}
-            label="Lines to Review"
-            value={`${stats.linesToReview}`}
-            detail={`out of ${stats.changedLines} changed`}
-          />
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <StatCard icon={FileDiff} label="Open PRs" value={`${data.pullRequests.filter((item) => item.state === "open").length}`} />
+          <StatCard icon={FolderGit2} label="Repositories" value={`${data.repositories.length}`} />
+          <StatCard icon={HighRiskPrsIcon} label="Analyzed PRs" value="Not available" detail="Surface analysis is not available yet." />
+          <StatCard icon={ReviewTimeSavedIcon} label="Pending analysis" value={`${data.pullRequests.length}`} detail="GitHub PRs not analyzed by Surface." />
         </div>
 
-        <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <section className="rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Today&apos;s Attention</p>
-              <h2 className="mt-3 text-h3 font-semibold text-content-primary">Pull requests that need your review first</h2>
+              <h2 className="mt-2 text-h3 font-semibold text-content-primary">Pull requests that need your review first</h2>
             </div>
-            <button className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-caption text-content-muted transition-colors duration-150 hover:bg-bg-hover">
+            <Link href="/reports" className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-caption text-content-muted transition-colors duration-150 hover:bg-bg-hover">
               View all queue
-            </button>
+            </Link>
           </div>
 
-          <div className="mt-6 grid gap-4">
-            {attentionQueue.map((item) => (
+          <div className="mt-4 grid gap-3">
+            {data.pullRequests.length === 0 ? (
+              <p className="rounded-[4px] border border-border bg-bg-secondary p-6 text-small text-content-muted">
+                {data.github.reason === "github_error" ? "GitHub data could not be loaded." : "No pull requests found."}
+              </p>
+            ) : data.pullRequests.map((item) => (
               <AttentionRowCard key={item.number} item={item} />
             ))}
           </div>
 
-          <p className="mt-6 text-small text-content-muted">
+          <p className="mt-4 text-small text-content-muted">
             Surface analyzes what changed, not just how much. Focus on what matters.
           </p>
         </section>
 
-        <section className="space-y-4">
+        <section className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-card-title font-semibold text-content-primary">Repositories</h2>
               <p className="text-small text-content-muted">Connect a repository to start analyzing or review your current repo health.</p>
             </div>
-            <button className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-caption text-content-muted transition-colors duration-150 hover:bg-bg-hover">
+            <Link href="/repositories" className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-caption text-content-muted transition-colors duration-150 hover:bg-bg-hover">
               View all repositories
-            </button>
+            </Link>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            {repositories.map((repo) => (
-              <RepositoryCard key={repo.name} {...repo} />
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {data.repositories.length === 0 ? (
+              <p className="rounded-[4px] border border-border bg-bg-elevated p-6 text-small text-content-muted">
+                {data.github.reason === "github_error" ? "GitHub data could not be loaded." : "No repositories found."}
+              </p>
+            ) : visibleRepositories.map((repo) => (
+              <RepositoryCard
+                key={repo.id}
+                {...repo}
+                openPullRequests={data.pullRequests.filter((item) => item.repositoryFullName === repo.fullName && item.state === "open").length}
+              />
             ))}
           </div>
+          {repositoryPageCount > 1 ? (
+            <nav aria-label="Repository pages" className="flex items-center justify-center gap-1 pt-1">
+              <button
+                type="button"
+                aria-label="Previous repository page"
+                disabled={repositoryPage === 1}
+                onClick={() => setRepositoryPage((page) => Math.max(1, page - 1))}
+                className="inline-flex h-8 w-8 items-center justify-center text-content-muted transition-colors hover:text-content-primary disabled:pointer-events-none disabled:opacity-35"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              {Array.from({ length: repositoryPageCount }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  aria-label={`Repository page ${page}`}
+                  aria-current={page === repositoryPage ? "page" : undefined}
+                  onClick={() => setRepositoryPage(page)}
+                  className={`inline-flex h-8 min-w-8 items-center justify-center px-2 text-small transition-colors ${
+                    page === repositoryPage
+                      ? "font-medium text-teal"
+                      : "text-content-muted hover:text-content-primary"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Next repository page"
+                disabled={repositoryPage === repositoryPageCount}
+                onClick={() => setRepositoryPage((page) => Math.min(repositoryPageCount, page + 1))}
+                className="inline-flex h-8 w-8 items-center justify-center text-content-muted transition-colors hover:text-content-primary disabled:pointer-events-none disabled:opacity-35"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </nav>
+          ) : null}
         </section>
       </div>
     </AppShell>

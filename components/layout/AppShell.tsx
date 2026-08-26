@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
-import Sidebar, { type SidebarUser } from "./Sidebar";
+import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
+import type { SidebarUser } from "./Sidebar";
 
 export default function AppShell({
   children,
@@ -11,9 +12,9 @@ export default function AppShell({
 }) {
   return (
     <div className="flex h-screen w-full overflow-hidden bg-bg-primary">
-      <Sidebar user={user} />
+      <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar />
+        <Topbar user={user} />
         <main className="flex-1 overflow-y-auto px-8 py-8">{children}</main>
       </div>
     </div>
