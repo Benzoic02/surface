@@ -13,9 +13,9 @@ export async function GET(request: Request) {
 
   try {
     const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
-    if (error) {
+    if (error || !data.session || !data.session.user || !data.session.provider_token) {
       const loginUrl = new URL('/login', origin)
       loginUrl.searchParams.set('error', 'auth_failed')
       return NextResponse.redirect(loginUrl)

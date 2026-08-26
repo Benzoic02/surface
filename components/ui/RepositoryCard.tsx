@@ -1,45 +1,48 @@
-import { GitPullRequest, Clock } from "lucide-react";
-import SurfaceScore from "./SurfaceScore";
+import { ArrowUpRight, GitPullRequest, Globe2, LockKeyhole } from "lucide-react";
 
 interface RepositoryCardProps {
   name: string;
+  owner: string;
+  description: string | null;
+  isPrivate: boolean;
+  updatedAt: string;
+  url: string;
   openPullRequests: number;
-  avgScore: number;
-  reviewTimeSavedHrs: number;
-  lastAnalyzed: string;
 }
 
 export default function RepositoryCard({
   name,
+  owner,
+  description,
+  isPrivate,
+  updatedAt,
+  url,
   openPullRequests,
-  avgScore,
-  reviewTimeSavedHrs,
-  lastAnalyzed,
 }: RepositoryCardProps) {
   return (
-    <div className="rounded-lg border border-border bg-bg-elevated p-6 shadow-card transition-colors duration-150 hover:border-teal/40">
+    <a href={`/repositories?repo=${encodeURIComponent(`${owner}/${name}`)}`} className="block rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card transition-colors duration-150 hover:border-teal/40">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="truncate text-card-title font-semibold text-content-primary">
-            {name}
-          </h3>
-          <p className="mt-1 text-small text-content-muted">
-            Last analyzed {lastAnalyzed}
+          <p className="text-caption uppercase tracking-[0.16em] text-content-muted">{owner}</p>
+          <h3 className="mt-2 truncate text-card-title font-semibold text-content-primary">{name}</h3>
+          <p className="mt-2 line-clamp-2 min-h-10 text-small text-content-muted">
+            {description || "No description provided by GitHub."}
           </p>
         </div>
-        <SurfaceScore score={avgScore} size="md" />
+        <ArrowUpRight size={17} className="shrink-0 text-content-muted" aria-label={`Open ${owner}/${name}`} />
       </div>
 
-      <div className="mt-6 flex items-center gap-6 border-t border-border pt-4 text-small text-content-muted">
+      <div className="mt-6 flex flex-wrap items-center gap-5 border-t border-border pt-4 text-small text-content-muted">
         <span className="flex items-center gap-1.5">
           <GitPullRequest size={16} strokeWidth={2} />
           {openPullRequests} open
         </span>
         <span className="flex items-center gap-1.5">
-          <Clock size={16} strokeWidth={2} />
-          {reviewTimeSavedHrs.toFixed(1)} hrs saved
+          {isPrivate ? <LockKeyhole size={16} strokeWidth={2} /> : <Globe2 size={16} strokeWidth={2} />}
+          {isPrivate ? "Private" : "Public"}
         </span>
+        <span>Updated {new Date(updatedAt).toLocaleDateString()}</span>
       </div>
-    </div>
+    </a>
   );
 }
