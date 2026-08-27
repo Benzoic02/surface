@@ -146,7 +146,7 @@ export default function Topbar({ user }: { user?: TopbarUser | null }) {
               <div className="mt-1 pb-1.5">
                 <button
                   type="button"
-                  className="w-full rounded-[4px] border border-[#D0FFF6] bg-teal px-3 py-2 text-center text-[14px] font-bold text-[#071310]"
+                  className="w-full rounded-[4px] border border-[#42F5C8] bg-[#008966] px-3 py-2 text-center text-[14px] font-bold text-white"
                 >
                   Upgrade to Pro
                 </button>

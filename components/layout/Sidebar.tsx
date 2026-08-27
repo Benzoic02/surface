@@ -229,7 +229,7 @@ export default function Sidebar() {
           </div>
           {expanded && (
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-bold leading-tight text-content-primary">
+              <h1 className="text-xl font-bold uppercase leading-tight text-content-primary">
                 Surface
               </h1>
               <p className="font-mono text-[10px] font-[200] text-teal">by Benzoic AI</p>

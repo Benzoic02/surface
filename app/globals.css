@@ -12,6 +12,26 @@ body {
   min-height: 100vh;
 }
 
+.login-grid-background {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.login-grid-background::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(66, 245, 200, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(66, 245, 200, 0.08) 1px, transparent 1px);
+  background-position: center;
+  background-size: 32px 32px;
+  content: "";
+  mask-image: radial-gradient(ellipse 72% 68% at center, #000 0%, rgba(0, 0, 0, 0.92) 52%, transparent 100%);
+  pointer-events: none;
+}
+
 .anchor-target {
   scroll-margin-top: 6rem;
 }
