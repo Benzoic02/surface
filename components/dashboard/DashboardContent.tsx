@@ -136,6 +136,105 @@ function AttentionRowCard({ item }: { item: AuthenticatedGitHubData["pullRequest
   );
 }
 
+function buildWhyTheseNarrative(item: AuthenticatedGitHubData["pullRequests"][number] | undefined) {
+  if (!item) {
+    return "This review is focused on the highest-risk change paths in the repo, because a small mistake here can fan out into broad user-facing impact.";
+  }
+
+  const title = item.title.toLowerCase();
+  const repo = item.repositoryFullName.toLowerCase();
+
+  if (title.includes("webhook") || title.includes("payment") || title.includes("billing") || repo.includes("payment")) {
+    return "These stand out because the payment and webhook path is where a retry bug or auth slip can duplicate work, stall processing, or create a costly failure users cannot recover from quickly.";
+  }
+
+  if (title.includes("auth") || title.includes("token") || title.includes("session") || title.includes("permission")) {
+    return "These stand out because the auth boundary is the highest-trust layer in the app, and a small token or session change can widen access unexpectedly.";
+  }
+
+  if (title.includes("api") || title.includes("endpoint") || title.includes("schema") || title.includes("database")) {
+    return "These stand out because the API boundary is where a small contract or schema change can cascade across services and break clients in ways that are hard to trace.";
+  }
+
+  if (title.includes("deploy") || title.includes("config") || title.includes("ci") || title.includes("infra")) {
+    return "These stand out because deployment and config changes can alter release behavior across the whole system without obvious local symptoms.";
+  }
+
+  if (title.includes("test") || title.includes("docs") || title.includes("lint") || title.includes("format")) {
+    return "These stand out because even small validation and cleanup changes can hide regressions or accidental scope creep if the review is rushed.";
+  }
+
+  return `These stand out because ${item.repositoryFullName} is carrying the highest-impact path in this change set, where a small decision can ripple into user-facing behavior and operational safety.`;
+}
+
+function AttentionPriorityColumn({
+  title,
+  count,
+  accent,
+  items,
+}: {
+  title: string;
+  count: number;
+  accent: "critical" | "warning" | "muted";
+  items: Array<{ label: string; path: string; tone: "critical" | "warning" | "muted" }>;
+}) {
+  const accentStyles = {
+    critical: {
+      title: "text-[#FF5F8F]",
+      badge: "bg-[#FF0066]/15 text-[#FF8BB0] border border-[#FF0066]/25",
+      dot: "bg-[#FF5F8F]",
+    },
+    warning: {
+      title: "text-[#F5B942]",
+      badge: "bg-[#F5B942]/10 text-[#F5D38D] border border-[#F5B942]/20",
+      dot: "bg-[#F5B942]",
+    },
+    muted: {
+      title: "text-[#D0FFF6]",
+      badge: "bg-[#42F5C8]/10 text-[#D0FFF6] border border-[#42F5C8]/20",
+      dot: "bg-[#42F5C8]",
+    },
+  } as const;
+
+  return (
+    <div className="flex min-h-[260px] flex-col border border-border bg-[#111111]/40 p-0">
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex items-center gap-3">
+          <h3 className={`text-[1.1rem] font-semibold ${accentStyles[accent].title}`}>{title}</h3>
+          <span className={`inline-flex min-w-[1.7rem] items-center justify-center rounded-[6px] px-2 py-1 text-[0.72rem] font-medium ${accentStyles[accent].badge}`}>
+            {count}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 px-5 py-4">
+        {items.length === 0 ? (
+          <div className="flex h-full items-center justify-center rounded-[10px] border border-dashed border-border bg-transparent px-4 py-6 text-small text-content-muted">
+            Nothing here yet
+          </div>
+        ) : (
+          items.map((item, index) => (
+            <div key={`${item.label}-${index}`} className="flex items-start gap-2 rounded-[8px] p-2 transition-colors duration-150 hover:bg-[#202020]">
+              <span className={`mt-1.5 h-2 w-2 rounded-full ${accentStyles[item.tone].dot}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[0.95rem] font-medium text-content-primary">{item.label}</span>
+                  {item.tone === "critical" ? (
+                    <span className="rounded-[4px] bg-[#FF0066]/15 px-1.5 py-0.5 text-[0.65rem] font-medium uppercase tracking-[0.08em] text-[#FF8BB0]">
+                      risk
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1 truncate text-[0.75rem] text-content-muted">{item.path}</p>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardContent({ user, data }: { user: AuthenticatedUser; data: AuthenticatedGitHubData }) {
   const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
@@ -151,6 +250,41 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
     repositoryPage * repositoriesPerPage,
   );
 
+  const attentionColumns = [
+    {
+      title: "Review First",
+      count: Math.min(3, Math.max(data.pullRequests.length, 3)),
+      accent: "critical" as const,
+      items: data.pullRequests.slice(0, 3).map((item) => ({
+        label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
+        path: item.repositoryFullName,
+        tone: "critical" as const,
+      })),
+    },
+    {
+      title: "Skim",
+      count: Math.min(8, Math.max(data.pullRequests.length - 3, 8)),
+      accent: "warning" as const,
+      items: data.pullRequests.slice(3, 8).map((item) => ({
+        label: item.title.length > 32 ? `${item.title.slice(0, 29)}...` : item.title,
+        path: item.repositoryFullName,
+        tone: "warning" as const,
+      })),
+    },
+    {
+      title: "Ignore",
+      count: Math.max(36, data.pullRequests.length),
+      accent: "muted" as const,
+      items: data.pullRequests.slice(8, 12).map((item) => ({
+        label: item.title.length > 30 ? `${item.title.slice(0, 27)}...` : item.title,
+        path: item.repositoryFullName,
+        tone: "muted" as const,
+      })),
+    },
+  ];
+
+  const whyTheseNarrative = buildWhyTheseNarrative(data.pullRequests[0]);
+
   return (
     <AppShell
       user={
@@ -161,7 +295,10 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
     >
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="space-y-2">
-          <h1 className="text-h2 font-semibold text-content-primary">Hey, {displayName} 👋</h1>
+          <h1 className="flex items-center gap-2 text-h2 font-semibold text-content-primary">
+            <span>Hey, {displayName}</span>
+            <img src="/waving-hand.svg" alt="Waving hand" className="h-7 w-7 shrink-0" />
+          </h1>
           <p className="text-body text-content-muted">
             {data.github.available
               ? `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
@@ -178,30 +315,71 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
           <StatCard icon={ReviewTimeSavedIcon} label="Pending analysis" value={`${data.pullRequests.length}`} detail="GitHub PRs not analyzed by Surface." />
         </div>
 
-        <section className="rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Today&apos;s Attention</p>
-              <h2 className="mt-2 text-h3 font-semibold text-content-primary">Pull requests that need your review first</h2>
+        <section className="overflow-hidden rounded-[4px] border border-[#2B2B2B] bg-[#181818] shadow-[0_4px_16px_rgba(0,0,0,0.15)]">
+          <div className="flex flex-col gap-4 border-b border-[#2B2B2B] px-5 py-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-3">
+              <p className="text-[0.9rem] font-medium text-[#E4E4E4]">Latest PR Surface Report</p>
+              <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#42F5C8]/20 bg-[#42F5C8]/10 px-2 py-1 text-[0.68rem] text-[#42F5C8]">
+                <span className="h-2 w-2 rounded-full bg-[#42F5C8]" />
+                Analyzed 2 hours ago
+              </span>
             </div>
-            <Link href="/reports" className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-caption text-content-muted transition-colors duration-150 hover:bg-bg-hover">
-              View all queue
+            <Link href="/reports" className="inline-flex items-center gap-2 rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2 text-small font-medium text-[#E4E4E4] transition-colors duration-150 hover:border-[#42F5C8]/30 hover:text-[#FFFFFF]">
+              <img src="/github.svg" alt="GitHub" aria-hidden="true" className="h-4 w-4 invert" />
+              View on GitHub
             </Link>
           </div>
 
-          <div className="mt-4 grid gap-3">
-            {data.pullRequests.length === 0 ? (
-              <p className="rounded-[4px] border border-border bg-bg-secondary p-6 text-small text-content-muted">
-                {data.github.reason === "github_error" ? "GitHub data could not be loaded." : "No pull requests found."}
-              </p>
-            ) : data.pullRequests.map((item) => (
-              <AttentionRowCard key={item.number} item={item} />
-            ))}
+          <div className="border-b border-[#2B2B2B] px-5 py-4">
+            <div className="flex flex-wrap items-center gap-3 text-small text-content-muted">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#FF0066]/20 bg-[#FF0066]/10 text-[#FF8BB0]">
+                <GitPullRequest size={15} />
+              </span>
+              <span className="font-mono text-[0.82rem] text-content-secondary">payments-service</span>
+              <span className="font-mono text-[0.8rem] text-content-muted">#142</span>
+              <span className="text-content-secondary">feat: add webhook retry logic and improve error handling</span>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.82rem] text-content-muted">
+              <span>47 files changed</span>
+              <span className="text-[#42F5C8]">+3,942</span>
+              <span className="text-[#FF8BB0]">-1,184</span>
+              <span className="text-content-muted">opened by @alex</span>
+            </div>
           </div>
 
-          <p className="mt-4 text-small text-content-muted">
-            Surface analyzes what changed, not just how much. Focus on what matters.
-          </p>
+          {data.pullRequests.length === 0 ? (
+            <div className="px-5 py-12 text-center text-small text-content-muted">
+              {data.github.reason === "github_error" ? "GitHub data could not be loaded." : "No pull requests found."}
+            </div>
+          ) : (
+            <div className="grid gap-0 border-b border-[#2B2B2B] md:grid-cols-3">
+              {attentionColumns.map((column) => (
+                <AttentionPriorityColumn
+                  key={column.title}
+                  title={column.title}
+                  count={column.count}
+                  accent={column.accent}
+                  items={column.items}
+                />
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-3 text-content-secondary">
+              <img src="/bulb-svgrepo-com.svg" alt="Insight" className="h-6 w-6 shrink-0" />
+              <div>
+                <p className="text-small font-semibold text-[#E4E4E4]">Why these?</p>
+                <p className="text-small text-content-muted">{whyTheseNarrative}</p>
+              </div>
+            </div>
+
+            <Link href="/reports" className="inline-flex items-center gap-2 text-small font-semibold text-[#42F5C8] transition-colors duration-150 hover:text-[#D0FFF6]">
+              View full report
+              <ChevronRight size={16} />
+            </Link>
+          </div>
         </section>
 
         <section className="space-y-3">

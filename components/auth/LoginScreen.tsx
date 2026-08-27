@@ -9,7 +9,7 @@ export function LoginScreen({ onContinue }: LoginScreenProps) {
   return (
     <section className="mx-auto w-full max-w-sm rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex max-w-[18rem] flex-col items-center text-center">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center border border-border bg-bg-primary">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center">
           <Image
             src="/surface_logo.svg"
             alt="Surface logo"
@@ -20,7 +20,7 @@ export function LoginScreen({ onContinue }: LoginScreenProps) {
         </div>
 
         <h1 className="mt-0 text-2xl font-semibold leading-tight tracking-[-0.03em] text-content-primary">
-          Review what matters.
+          Spend your review time where it changes the outcome.
         </h1>
         <p className="mt-3 text-sm text-content-secondary">
           Surface analyzes your pull requests and surfaces the changes that deserve human judgment.
@@ -54,9 +54,6 @@ export function LoginScreen({ onContinue }: LoginScreenProps) {
         .
       </p>
 
-      <p className="mt-8 border-t border-border pt-6 text-center text-xs text-content-muted">
-        © Benzoic AI
-      </p>
     </section>
   );
 }
