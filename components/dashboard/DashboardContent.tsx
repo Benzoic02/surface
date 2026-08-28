@@ -125,7 +125,7 @@ function AttentionRowCard({ item }: { item: AuthenticatedGitHubData["pullRequest
             Not analyzed
           </span>
           <div className="text-right text-xs text-content-muted">
-            <p>Updated {new Date(item.updatedAt).toLocaleDateString()}</p>
+            <p>Updated {new Date(item.updatedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</p>
             <a href={buildReportHref(item)} className="mt-2 inline-flex items-center gap-1 text-teal hover:underline">
               Open report <ExternalLink size={13} />
             </a>

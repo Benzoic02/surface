@@ -37,6 +37,8 @@ export default function GlobalSearch() {
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [panelVisible, setPanelVisible] = useState(false);
+  const [panelClosing, setPanelClosing] = useState(false);
   const [query, setQuery] = useState("");
   const [catalog, setCatalog] = useState<SearchCatalog>(EMPTY_CATALOG);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -118,9 +120,11 @@ export default function GlobalSearch() {
 
   const openPanel = useCallback(() => {
     setOpen(true);
+    setPanelClosing(false);
     setRecent(readRecentSearchItems());
     setActiveId((visibleItems[0]?.id ?? null) || null);
     updatePanelPosition();
+    requestAnimationFrame(() => setPanelVisible(true));
 
     if (status === "idle" || status === "error") {
       void loadCatalog();
@@ -128,8 +132,13 @@ export default function GlobalSearch() {
   }, [loadCatalog, status, updatePanelPosition, visibleItems]);
 
   const closePanel = useCallback(() => {
-    setOpen(false);
+    setPanelClosing(true);
     setActiveId(null);
+    window.setTimeout(() => {
+      setOpen(false);
+      setPanelVisible(false);
+      setPanelClosing(false);
+    }, 400);
   }, []);
 
   useEffect(() => {
@@ -294,7 +303,9 @@ export default function GlobalSearch() {
               role="listbox"
               aria-label="Search results"
               style={{ top: panelRect.top, left: panelRect.left, width: panelRect.width }}
-              className="fixed z-50 overflow-hidden rounded-[4px] border border-border bg-bg-elevated shadow-card"
+              className={`fixed z-50 overflow-hidden rounded-[4px] border border-border bg-bg-elevated shadow-card transition-all duration-400 ease-out ${
+                panelClosing || !panelVisible ? "pointer-events-none translate-y-1 opacity-0" : "translate-y-0 opacity-100"
+              }`}
             >
               {status === "error" ? (
                 <div className="px-3 py-4">

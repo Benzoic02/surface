@@ -14,7 +14,7 @@ export type RepositoryUser = {
 };
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString();
+  return new Date(value).toLocaleDateString("en-US", { timeZone: "UTC" });
 }
 
 export default function RepositoriesContent({ user, data }: { user: RepositoryUser; data: AuthenticatedGitHubData }) {

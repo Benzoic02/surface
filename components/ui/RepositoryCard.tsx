@@ -41,7 +41,7 @@ export default function RepositoryCard({
           {isPrivate ? <LockKeyhole size={16} strokeWidth={2} /> : <Globe2 size={16} strokeWidth={2} />}
           {isPrivate ? "Private" : "Public"}
         </span>
-        <span>Updated {new Date(updatedAt).toLocaleDateString()}</span>
+        <span>Updated {new Date(updatedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</span>
       </div>
     </a>
   );
