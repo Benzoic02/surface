@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   FolderGit2,
   FileText,
@@ -159,20 +159,31 @@ export default function Sidebar() {
   );
   const [isHoveringSidebar, setIsHoveringSidebar] = useState(false);
   const [showSidebarControl, setShowSidebarControl] = useState(false);
+  const [sidebarControlVisible, setSidebarControlVisible] = useState(false);
+  const [sidebarControlClosing, setSidebarControlClosing] = useState(false);
   const sidebarControlRef = useRef<HTMLDivElement>(null);
+
+  const closeSidebarControl = useCallback(() => {
+    setSidebarControlClosing(true);
+    window.setTimeout(() => {
+      setShowSidebarControl(false);
+      setSidebarControlVisible(false);
+      setSidebarControlClosing(false);
+    }, 400);
+  }, []);
 
   useEffect(() => {
     if (!showSidebarControl) return;
 
     const handlePointerDown = (event: PointerEvent) => {
       if (sidebarControlRef.current && !sidebarControlRef.current.contains(event.target as Node)) {
-        setShowSidebarControl(false);
+        closeSidebarControl();
       }
     };
 
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [showSidebarControl]);
+  }, [closeSidebarControl, showSidebarControl]);
 
   const expanded = sidebarMode === "expanded" || (sidebarMode === "hover" && isHoveringSidebar);
 
@@ -183,7 +194,7 @@ export default function Sidebar() {
 
     window.localStorage.setItem(SIDEBAR_MODE_KEY, mode);
     window.dispatchEvent(new Event("surface:sidebar-mode"));
-    setShowSidebarControl(false);
+    closeSidebarControl();
   };
 
   const handleNavItemClick = () => {
@@ -267,7 +278,16 @@ export default function Sidebar() {
         <div className="flex justify-start">
           <button
             type="button"
-            onClick={() => setShowSidebarControl((value) => !value)}
+            onClick={() => {
+              if (showSidebarControl) {
+                closeSidebarControl();
+                return;
+              }
+
+              setSidebarControlClosing(false);
+              setShowSidebarControl(true);
+              requestAnimationFrame(() => setSidebarControlVisible(true));
+            }}
             className="flex items-center justify-center rounded-[4px] p-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
             aria-label="Sidebar control"
           >
@@ -282,7 +302,9 @@ export default function Sidebar() {
         {showSidebarControl ? (
           <div
             ref={sidebarControlRef}
-            className="absolute bottom-14 left-3 w-[180px] rounded-[4px] border border-border bg-[#141414]/95 p-2 shadow-[0_12px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl transition-all duration-400 ease-out"
+              className={`absolute bottom-14 left-3 w-[180px] rounded-[4px] border border-border bg-[#141414]/95 p-2 shadow-[0_12px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl transition-all duration-400 ease-out ${
+                sidebarControlClosing || !sidebarControlVisible ? "pointer-events-none translate-y-1 opacity-0" : "translate-y-0 opacity-100"
+              }`}
           >
             <div className="mb-2 px-1 text-[13px] font-medium text-content-secondary">Sidebar control</div>
 
