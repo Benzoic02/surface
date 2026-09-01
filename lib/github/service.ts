@@ -4,20 +4,63 @@ import { createClient } from "@/lib/supabase/server";
 
 export type AuthenticatedGitHubIntegration = {
   userId: string;
-  providerToken: string;
+  providerToken?: string | null;
+  authMode?: "session" | "benchmark-token" | "public";
 };
 
 export type AuthenticatedGitHubIntegrationResult =
   | { ok: true; integration: AuthenticatedGitHubIntegration }
-  | { ok: false; reason: "unauthenticated" | "no_token" };
+  | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" };
 
 export class GitHubApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly isRateLimited: boolean,
+    public readonly retryAfterSeconds?: number,
+    message?: string,
   ) {
-    super(`GitHub request failed with ${status}`);
+    super(message ?? `GitHub request failed with ${status}`);
   }
+}
+
+export function getBenchmarkToken(): string | null {
+  const token = process.env.GITHUB_BENCHMARK_TOKEN;
+  if (typeof token !== "string") return null;
+  const trimmed = token.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export async function getBenchmarkGitHubIntegration(): Promise<AuthenticatedGitHubIntegrationResult> {
+  const benchmarkToken = getBenchmarkToken();
+
+  if (!benchmarkToken) {
+    return { ok: false, reason: "missing_token" };
+  }
+
+  const integration = {
+    userId: "benchmark-token",
+    providerToken: benchmarkToken,
+    authMode: "benchmark-token" as const,
+    toJSON() {
+      return {
+        userId: this.userId,
+        providerToken: "[redacted]",
+      };
+    },
+  } satisfies AuthenticatedGitHubIntegration & { toJSON: () => { userId: string; providerToken: string } };
+
+  return { ok: true, integration };
+}
+
+export async function getPublicGitHubIntegration(): Promise<AuthenticatedGitHubIntegrationResult> {
+  return {
+    ok: true,
+    integration: {
+      userId: "public-benchmark",
+      providerToken: null,
+      authMode: "public",
+    },
+  };
 }
 
 export async function getAuthenticatedGitHubIntegration(): Promise<AuthenticatedGitHubIntegrationResult> {
@@ -48,20 +91,58 @@ export async function githubJson<T>(
   integration: AuthenticatedGitHubIntegration,
   url: string,
 ): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "surface-app",
+  };
+
+  if (integration.providerToken) {
+    headers.Authorization = `Bearer ${integration.providerToken}`;
+  }
+
   const response = await fetch(url, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${integration.providerToken}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "surface-app",
-    },
+    headers,
     cache: "no-store",
   });
 
   if (!response.ok) {
+    let retryAfterSeconds: number | undefined;
+    const retryAfterRaw = response.headers.get("retry-after");
+    if (retryAfterRaw) {
+      const retryAfterValue = Number.parseInt(retryAfterRaw, 10);
+      if (Number.isFinite(retryAfterValue)) {
+        retryAfterSeconds = retryAfterValue;
+      }
+    }
+
+    const resetRaw = response.headers.get("x-ratelimit-reset");
+    if (!retryAfterSeconds && resetRaw) {
+      const resetValue = Number.parseInt(resetRaw, 10);
+      if (Number.isFinite(resetValue)) {
+        retryAfterSeconds = Math.max(0, resetValue - Math.floor(Date.now() / 1000));
+      }
+    }
+
+    let message: string | undefined;
+    let payload: { message?: string } | undefined;
+    try {
+      payload = await response.clone().json() as { message?: string };
+      if (typeof payload?.message === "string" && payload.message.trim().length > 0) {
+        message = payload.message;
+      }
+    } catch {
+      // Ignore invalid JSON payloads and fall back to status text.
+    }
+
+    const rateLimitMessage = message?.toLowerCase().includes("rate limit exceeded") ?? false;
+    const isRateLimited = response.status === 429 || response.headers.get("x-ratelimit-remaining") === "0" || rateLimitMessage;
+
     throw new GitHubApiError(
       response.status,
-      response.status === 429 || response.headers.get("x-ratelimit-remaining") === "0",
+      isRateLimited,
+      retryAfterSeconds,
+      message,
     );
   }
 

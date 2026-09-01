@@ -6,6 +6,7 @@ import Link from "next/link";
 import AppShell from "@/components/layout/AppShell";
 import RepositoryCard from "@/components/ui/RepositoryCard";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
+import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
 import { buildReportHref } from "@/lib/github/report-href";
 import { ChevronLeft, ChevronRight, ExternalLink, FileDiff, FolderGit2, GitPullRequest } from "lucide-react";
@@ -136,9 +137,34 @@ function AttentionRowCard({ item }: { item: AuthenticatedGitHubData["pullRequest
   );
 }
 
-function buildWhyTheseNarrative(item: AuthenticatedGitHubData["pullRequests"][number] | undefined) {
+function buildWhyTheseNarrative(
+  item: AuthenticatedGitHubData["pullRequests"][number] | undefined,
+  analysis: SurfaceAnalysisResult | null | undefined,
+) {
+  if (analysis && analysis.findings.length > 0) {
+    const categories = new Set(analysis.findings.map((finding) => finding.category));
+
+    if (categories.has("security")) {
+      return "Surface emphasized the security boundary because the highest-risk findings sit on trust, auth, or access control surfaces that require a human review before merge.";
+    }
+
+    if (categories.has("correctness")) {
+      return "Surface emphasized the correctness boundary because the reviewed changes alter execution paths or validation logic that can change behavior without obvious syntax issues.";
+    }
+
+    if (categories.has("performance")) {
+      return "Surface emphasized the performance boundary because the change affects throughput or scaling behavior in paths that can degrade user-facing responsiveness.";
+    }
+
+    if (categories.has("data_integrity")) {
+      return "Surface emphasized data integrity because the modified path can affect persisted state or transformation rules that are difficult to reverse once deployed.";
+    }
+
+    return `Surface focused on ${analysis.findings.length} findings that map to the most impactful files in this change set, prioritizing review effort on the paths with the clearest operational risk.`;
+  }
+
   if (!item) {
-    return "This review is focused on the highest-risk change paths in the repo, because a small mistake here can fan out into broad user-facing impact.";
+    return "Surface is still waiting for a fresh analysis run to rank the highest-risk files in this pull request.";
   }
 
   const title = item.title.toLowerCase();
@@ -235,7 +261,15 @@ function AttentionPriorityColumn({
   );
 }
 
-export default function DashboardContent({ user, data }: { user: AuthenticatedUser; data: AuthenticatedGitHubData }) {
+export default function DashboardContent({
+  user,
+  data,
+  analyses = {},
+}: {
+  user: AuthenticatedUser;
+  data: AuthenticatedGitHubData;
+  analyses?: Record<string, SurfaceAnalysisResult | null>;
+}) {
   const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
   const avatarUrl = getAvatarUrl(user);
@@ -250,40 +284,75 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
     repositoryPage * repositoriesPerPage,
   );
 
+  const analyzedEntries = data.pullRequests
+    .map((item) => {
+      const key = `${item.repositoryFullName}#${item.number}`;
+      const analysis = analyses[key] ?? null;
+      return { item, analysis };
+    })
+    .filter((entry) => entry.analysis !== null)
+    .sort((a, b) => new Date(b.analysis!.analyzedAt).getTime() - new Date(a.analysis!.analyzedAt).getTime());
+
+  const latestAnalyzed = analyzedEntries[0] ?? null;
+  const analyzedCount = analyzedEntries.length;
+  const pendingCount = Math.max(data.pullRequests.length - analyzedCount, 0);
+  const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
+
+  const attentionItems = data.pullRequests.map((item) => {
+    const key = `${item.repositoryFullName}#${item.number}`;
+    const analysis = analyses[key] ?? null;
+    const findings = analysis?.findings ?? [];
+
+    let tone: "critical" | "warning" | "muted" = "muted";
+    if (findings.some((finding) => finding.severity === "critical" || finding.severity === "high")) {
+      tone = "critical";
+    } else if (findings.length > 0) {
+      tone = "warning";
+    }
+
+    return {
+      label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
+      path: item.repositoryFullName,
+      tone,
+      item,
+      analysis,
+    };
+  });
+
   const attentionColumns = [
     {
       title: "Review First",
-      count: Math.min(3, Math.max(data.pullRequests.length, 3)),
+      count: attentionItems.filter((item) => item.tone === "critical").length,
       accent: "critical" as const,
-      items: data.pullRequests.slice(0, 3).map((item) => ({
-        label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
-        path: item.repositoryFullName,
-        tone: "critical" as const,
+      items: attentionItems.filter((item) => item.tone === "critical").map((entry) => ({
+        label: entry.label,
+        path: entry.path,
+        tone: entry.tone,
       })),
     },
     {
       title: "Skim",
-      count: Math.min(8, Math.max(data.pullRequests.length - 3, 8)),
+      count: attentionItems.filter((item) => item.tone === "warning").length,
       accent: "warning" as const,
-      items: data.pullRequests.slice(3, 8).map((item) => ({
-        label: item.title.length > 32 ? `${item.title.slice(0, 29)}...` : item.title,
-        path: item.repositoryFullName,
-        tone: "warning" as const,
+      items: attentionItems.filter((item) => item.tone === "warning").map((entry) => ({
+        label: entry.label,
+        path: entry.path,
+        tone: entry.tone,
       })),
     },
     {
       title: "Ignore",
-      count: Math.max(36, data.pullRequests.length),
+      count: attentionItems.filter((item) => item.tone === "muted").length,
       accent: "muted" as const,
-      items: data.pullRequests.slice(8, 12).map((item) => ({
-        label: item.title.length > 30 ? `${item.title.slice(0, 27)}...` : item.title,
-        path: item.repositoryFullName,
-        tone: "muted" as const,
+      items: attentionItems.filter((item) => item.tone === "muted").slice(0, 8).map((entry) => ({
+        label: entry.label,
+        path: entry.path,
+        tone: entry.tone,
       })),
     },
   ];
 
-  const whyTheseNarrative = buildWhyTheseNarrative(data.pullRequests[0]);
+  const whyTheseNarrative = buildWhyTheseNarrative(latestAnalyzed?.item, latestAnalyzed?.analysis ?? null);
 
   return (
     <AppShell
@@ -311,42 +380,61 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={FileDiff} label="Open PRs" value={`${data.pullRequests.filter((item) => item.state === "open").length}`} />
           <StatCard icon={FolderGit2} label="Repositories" value={`${data.repositories.length}`} />
-          <StatCard icon={HighRiskPrsIcon} label="Analyzed PRs" value="Not available" detail="Surface analysis is not available yet." />
-          <StatCard icon={ReviewTimeSavedIcon} label="Pending analysis" value={`${data.pullRequests.length}`} detail="GitHub PRs not analyzed by Surface." />
+          <StatCard
+            icon={HighRiskPrsIcon}
+            label="Analyzed PRs"
+            value={`${analyzedCount}`}
+            detail={analyzedCount > 0 ? `${needsAttention} need human attention` : "No Surface analysis has run yet."}
+          />
+          <StatCard
+            icon={ReviewTimeSavedIcon}
+            label="Pending analysis"
+            value={`${pendingCount}`}
+            detail={pendingCount > 0 ? "GitHub PRs waiting for Surface." : "Every visible PR has been analyzed."}
+          />
         </div>
 
         <section className="overflow-hidden rounded-[4px] border border-[#2B2B2B] bg-[#181818] shadow-[0_4px_16px_rgba(0,0,0,0.15)]">
-          <div className="flex flex-col gap-4 border-b border-[#2B2B2B] px-5 py-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-3">
-              <p className="text-[0.9rem] font-medium text-[#E4E4E4]">Latest PR Surface Report</p>
-              <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#42F5C8]/20 bg-[#42F5C8]/10 px-2 py-1 text-[0.68rem] text-[#42F5C8]">
-                <span className="h-2 w-2 rounded-full bg-[#42F5C8]" />
-                Analyzed 2 hours ago
-              </span>
-            </div>
-            <Link href="/reports" className="inline-flex items-center gap-2 rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2 text-small font-medium text-[#E4E4E4] transition-colors duration-150 hover:border-[#42F5C8]/30 hover:text-[#FFFFFF]">
-              <img src="/github.svg" alt="GitHub" aria-hidden="true" className="h-4 w-4 invert" />
-              View on GitHub
-            </Link>
-          </div>
+          {latestAnalyzed ? (
+            <>
+              <div className="flex flex-col gap-4 border-b border-[#2B2B2B] px-5 py-4 md:flex-row md:items-center md:justify-between">
+                <div className="flex items-center gap-3">
+                  <p className="text-[0.9rem] font-medium text-[#E4E4E4]">Latest PR Surface Report</p>
+                  <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#42F5C8]/20 bg-[#42F5C8]/10 px-2 py-1 text-[0.68rem] text-[#42F5C8]">
+                    <span className="h-2 w-2 rounded-full bg-[#42F5C8]" />
+                    {new Date(latestAnalyzed.analysis!.analyzedAt).toLocaleString()}
+                  </span>
+                </div>
+                <Link href={buildReportHref(latestAnalyzed.item)} className="inline-flex items-center gap-2 rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2 text-small font-medium text-[#E4E4E4] transition-colors duration-150 hover:border-[#42F5C8]/30 hover:text-[#FFFFFF]">
+                  <img src="/github.svg" alt="GitHub" aria-hidden="true" className="h-4 w-4 invert" />
+                  View on GitHub
+                </Link>
+              </div>
 
-          <div className="border-b border-[#2B2B2B] px-5 py-4">
-            <div className="flex flex-wrap items-center gap-3 text-small text-content-muted">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#FF0066]/20 bg-[#FF0066]/10 text-[#FF8BB0]">
-                <GitPullRequest size={15} />
-              </span>
-              <span className="font-mono text-[0.82rem] text-content-secondary">payments-service</span>
-              <span className="font-mono text-[0.8rem] text-content-muted">#142</span>
-              <span className="text-content-secondary">feat: add webhook retry logic and improve error handling</span>
-            </div>
+              <div className="border-b border-[#2B2B2B] px-5 py-4">
+                <div className="flex flex-wrap items-center gap-3 text-small text-content-muted">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#FF0066]/20 bg-[#FF0066]/10 text-[#FF8BB0]">
+                    <GitPullRequest size={15} />
+                  </span>
+                  <span className="font-mono text-[0.82rem] text-content-secondary">{latestAnalyzed.item.repositoryFullName}</span>
+                  <span className="font-mono text-[0.8rem] text-content-muted">#{latestAnalyzed.item.number}</span>
+                  <span className="text-content-secondary">{latestAnalyzed.item.title}</span>
+                </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.82rem] text-content-muted">
-              <span>47 files changed</span>
-              <span className="text-[#42F5C8]">+3,942</span>
-              <span className="text-[#FF8BB0]">-1,184</span>
-              <span className="text-content-muted">opened by @alex</span>
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.82rem] text-content-muted">
+                  <span>{latestAnalyzed.analysis!.findings.length} findings surfaced</span>
+                  <span className="text-content-muted">opened by {latestAnalyzed.item.author ?? "Unknown author"}</span>
+                  <span className="text-[#42F5C8]">{latestAnalyzed.analysis!.summary}</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="px-5 py-12 text-center text-small text-content-muted">
+              {data.github.reason === "github_error"
+                ? "GitHub data could not be loaded."
+                : "No pull requests have been analyzed by Surface yet."}
             </div>
-          </div>
+          )}
 
           {data.pullRequests.length === 0 ? (
             <div className="px-5 py-12 text-center text-small text-content-muted">
@@ -375,8 +463,8 @@ export default function DashboardContent({ user, data }: { user: AuthenticatedUs
               </div>
             </div>
 
-            <Link href="/reports" className="inline-flex items-center gap-2 text-small font-semibold text-[#42F5C8] transition-colors duration-150 hover:text-[#D0FFF6]">
-              View full report
+            <Link href={latestAnalyzed ? buildReportHref(latestAnalyzed.item) : "/reports"} className="inline-flex items-center gap-2 text-small font-semibold text-[#42F5C8] transition-colors duration-150 hover:text-[#D0FFF6]">
+              {latestAnalyzed ? "View full report" : "Open reports"}
               <ChevronRight size={16} />
             </Link>
           </div>

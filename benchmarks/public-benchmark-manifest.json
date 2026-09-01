@@ -1,0 +1,94 @@
+{
+  "pullRequests": [
+    {
+      "owner": "nodejs",
+      "repository": "node",
+      "pullNumber": 65674,
+      "category": "backend",
+      "humanPriority": "review",
+      "humanDecision": "review",
+      "reviewerNotes": "Runtime HTTP server change with correctness risk but no obvious security regression."
+    },
+    {
+      "owner": "axios",
+      "repository": "axios",
+      "pullNumber": 11172,
+      "category": "api",
+      "humanPriority": "review",
+      "humanDecision": "review",
+      "reviewerNotes": "Client-side request resolution bug fix affecting proxy behavior and API compatibility."
+    },
+    {
+      "owner": "prisma",
+      "repository": "prisma",
+      "pullNumber": 30170,
+      "category": "database",
+      "humanPriority": "must_review",
+      "humanDecision": "must_review",
+      "reviewerNotes": "Mongo ORM query logic can materially change data fetching semantics and schema relations."
+    },
+    {
+      "owner": "denoland",
+      "repository": "deno",
+      "pullNumber": 36742,
+      "category": "dependency",
+      "humanPriority": "review",
+      "humanDecision": "review",
+      "reviewerNotes": "Dependency validation behavior affects install and package resolution."
+    },
+    {
+      "owner": "microsoft",
+      "repository": "vscode",
+      "pullNumber": 333457,
+      "category": "ui",
+      "humanPriority": "skim",
+      "humanDecision": "skim",
+      "reviewerNotes": "UI integration fix with low runtime risk and no user data impact."
+    },
+    {
+      "owner": "nodejs",
+      "repository": "node",
+      "pullNumber": 65671,
+      "category": "documentation",
+      "humanPriority": "ignore",
+      "humanDecision": "ignore",
+      "reviewerNotes": "Documentation-only metadata update; no execution risk."
+    },
+    {
+      "owner": "storybookjs",
+      "repository": "storybook",
+      "pullNumber": 36083,
+      "category": "tests",
+      "humanPriority": "review",
+      "humanDecision": "review",
+      "reviewerNotes": "Test and validation behavior change for CSF stories, no production logic change."
+    },
+    {
+      "owner": "vercel",
+      "repository": "next.js",
+      "pullNumber": 98091,
+      "category": "mixed",
+      "humanPriority": "must_review",
+      "humanDecision": "must_review",
+      "reviewerNotes": "Turbopack runtime integration change with broad interaction risk across routing and rendering."
+    },
+    {
+      "owner": "supabase",
+      "repository": "supabase",
+      "pullNumber": 49754,
+      "category": "configuration",
+      "humanPriority": "review",
+      "humanDecision": "review",
+      "reviewerNotes": "Configuration gate for changelog metadata affects public website behavior and deployment metadata."
+    },
+    {
+      "owner": "vuejs",
+      "repository": "core",
+      "pullNumber": 15383,
+      "category": "security",
+      "humanPriority": "must_review",
+      "humanDecision": "must_review",
+      "reviewerNotes": "Runtime event-handler rebinding issue with security-sensitive behavior in the public framework surface."
+    }
+  ]
+}

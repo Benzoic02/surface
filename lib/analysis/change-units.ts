@@ -261,10 +261,11 @@ function scoreHunkSignals(signals: ChangeSignal[], filePath: string, additions: 
 function normalizeReviewPriority(score: number, signals: ChangeSignal[], categories: string[], filePath: string): ReviewPriority {
   const lowerPath = normalizedPath(filePath);
   const lowLevel = signals.includes("documentation_only") || signals.includes("formatting_only") || categories.includes("formatting");
+  const criticalPath = HIGH_SENSITIVITY_PATHS.some((path) => lowerPath.includes(path));
   if (lowLevel && score < 25) return "ignore";
-  if (score >= 70 || (signals.includes("auth_sensitive") && !lowLevel)) return "must_review";
+  if ((signals.includes("auth_sensitive") && !lowLevel) || (score >= 70 && criticalPath)) return "must_review";
   if (score >= 40 || signals.includes("api_contract") || signals.includes("data_access") || signals.includes("error_handling") || signals.includes("dependency_change")) return "review";
-  if (score >= 20 || HIGH_SENSITIVITY_PATHS.some((path) => lowerPath.includes(path))) return "skim";
+  if (score >= 20 || criticalPath) return "skim";
   return "ignore";
 }
 

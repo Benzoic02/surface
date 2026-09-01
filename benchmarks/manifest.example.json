@@ -1,0 +1,22 @@
+{
+  "pullRequests": [
+    {
+      "owner": "github-owner",
+      "repository": "repository-name",
+      "pullNumber": 123,
+      "category": "security",
+      "humanPriority": "must_review",
+      "humanDecision": "must_review",
+      "reviewerNotes": "Manual assessment of the actual pull request.",
+      "humanChangeUnits": [
+        {
+          "filePath": "src/auth/session.ts",
+          "lineStart": 42,
+          "lineEnd": 58,
+          "decision": "must_review",
+          "reviewerNotes": "Manual hunk-level assessment."
+        }
+      ]
+    }
+  ]
+}
