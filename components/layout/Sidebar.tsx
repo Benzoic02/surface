@@ -257,7 +257,7 @@ export default function Sidebar() {
                 key={label}
                 href={href}
                 onClick={handleNavItemClick}
-                className={`flex items-center gap-3 rounded-[4px] px-3 py-2.5 text-left text-small transition-colors duration-150 ${
+                className={`group relative flex items-center gap-3 rounded-[4px] px-3 py-2.5 text-left text-small transition-colors duration-150 ${
                   active
                     ? "bg-bg-elevated text-content-primary"
                     : "text-content-muted hover:bg-bg-hover hover:text-content-secondary"
@@ -268,6 +268,11 @@ export default function Sidebar() {
                   className={`flex-shrink-0 ${active ? "text-teal" : ""}`}
                 />
                 {expanded && <span>{label}</span>}
+                {sidebarMode === "collapsed" && (
+                  <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-[4px] border border-white/5 bg-[#1d1d1d]/95 px-2 py-1 text-[10px] font-medium tracking-[0.02em] text-content-secondary opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.18)] transition-all duration-200 ease-out invisible -translate-x-1 group-hover:visible group-hover:translate-x-0 group-hover:opacity-100">
+                    {label}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -276,27 +281,34 @@ export default function Sidebar() {
 
       <div className="relative border-t border-border p-3">
         <div className="flex justify-start">
-          <button
-            type="button"
-            onClick={() => {
-              if (showSidebarControl) {
-                closeSidebarControl();
-                return;
-              }
+          <div className="group relative inline-flex">
+            <button
+              type="button"
+              onClick={() => {
+                if (showSidebarControl) {
+                  closeSidebarControl();
+                  return;
+                }
 
-              setSidebarControlClosing(false);
-              setShowSidebarControl(true);
-              requestAnimationFrame(() => setSidebarControlVisible(true));
-            }}
-            className="flex items-center justify-center rounded-[4px] p-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
-            aria-label="Sidebar control"
-          >
-            {expanded ? (
-              <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
-            ) : (
-              <SidebarToggleInIcon className="h-[18px] w-[18px]" />
+                setSidebarControlClosing(false);
+                setShowSidebarControl(true);
+                requestAnimationFrame(() => setSidebarControlVisible(true));
+              }}
+              className="flex items-center justify-center rounded-[4px] p-2 text-content-muted transition-colors duration-150 hover:bg-bg-hover hover:text-content-secondary"
+              aria-label="Sidebar control"
+            >
+              {expanded ? (
+                <SidebarToggleOutIcon className="h-[18px] w-[18px]" />
+              ) : (
+                <SidebarToggleInIcon className="h-[18px] w-[18px]" />
+              )}
+            </button>
+            {sidebarMode === "collapsed" && (
+              <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-[4px] border border-white/5 bg-[#1d1d1d]/95 px-2 py-1 text-[10px] font-medium tracking-[0.02em] text-content-secondary opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.18)] transition-all duration-200 ease-out invisible -translate-x-1 group-hover:visible group-hover:translate-x-0 group-hover:opacity-100">
+                Sidebar control
+              </span>
             )}
-          </button>
+          </div>
         </div>
 
         {showSidebarControl ? (

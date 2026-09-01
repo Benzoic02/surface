@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedGitHubIntegration, GitHubApiError } from "@/lib/github/service";
-import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
-import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
-import { analyzePullRequest } from "@/lib/analysis/service";
-import { saveAnalysisResult } from "@/lib/analysis/repository";
+import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
 
 type AnalysisRequest = {
   owner: string;
@@ -55,63 +52,37 @@ export async function POST(request: Request) {
   }
 
   try {
-    const pullRequest = await getPullRequest(
-      integrationResult.integration,
-      input.owner,
-      input.repository,
-      input.number,
-    );
-    const files = await getPullRequestFiles(
-      integrationResult.integration,
-      input.owner,
-      input.repository,
-      input.number,
-    );
-    const context = buildPullRequestAnalysisContext(pullRequest, files);
-
-    if (!context.completeness.complete) {
-      return NextResponse.json(
-        { error: "incomplete_context", context: context.completeness },
-        { status: 422 },
-      );
-    }
-
-    const analysisResult = await analyzePullRequest(context);
-    if (!analysisResult.ok) {
-      const status = analysisResult.error.code === "missing_configuration" ? 503 : 502;
-      return NextResponse.json(
-        { error: analysisResult.error.code, message: analysisResult.error.message },
-        { status },
-      );
-    }
-
-    const changedFiles = Array.isArray(context.changedFiles) ? context.changedFiles : Array.isArray(files.files) ? files.files : [];
-    const persisted = await saveAnalysisResult({
+    const pipelineResult = await analyzePullRequestIntelligence(integrationResult.integration, {
       userId: integrationResult.integration.userId,
-      pullRequest,
-      result: analysisResult.analysis,
-      files: changedFiles.map((file) => ({
-        path: file.path,
-        status: file.status,
-        additions: file.additions,
-        deletions: file.deletions,
-        changes: file.changes,
-        patch: file.patch,
-        previousFilename: file.previousFilename,
-        isBinary: file.isBinary,
-        patchAvailable: !("patchOmitted" in file && Boolean(file.patchOmitted)),
-        patchTruncated: "patchTruncated" in file && Boolean(file.patchTruncated),
-      })),
+      repositoryOwner: input.owner,
+      repositoryName: input.repository,
+      pullRequestNumber: input.number,
+      triggerType: "manual",
     });
 
-    if (!persisted.ok) {
-      return NextResponse.json(
-        { error: "analysis_persistence_failed", message: persisted.error },
-        { status: 502 },
-      );
+    if (!pipelineResult.ok) {
+      if (pipelineResult.error === "incomplete_context") {
+        return NextResponse.json(
+          { error: "incomplete_context", context: pipelineResult.context },
+          { status: pipelineResult.status },
+        );
+      }
+
+      if (pipelineResult.error === "github_request_failed" || pipelineResult.error === "pull_request_not_found") {
+        return NextResponse.json({ error: pipelineResult.error }, { status: pipelineResult.status });
+      }
+
+      if (pipelineResult.message) {
+        return NextResponse.json(
+          { error: pipelineResult.error, message: pipelineResult.message },
+          { status: pipelineResult.status },
+        );
+      }
+
+      return NextResponse.json({ error: pipelineResult.error }, { status: pipelineResult.status });
     }
 
-    return NextResponse.json(analysisResult.analysis, { status: 200 });
+    return NextResponse.json(pipelineResult.analysis, { status: 200 });
   } catch (error) {
     if (error instanceof GitHubApiError) {
       const status = error.status === 401 || error.status === 403 || error.status === 404 ? error.status : 502;

@@ -9,6 +9,7 @@ import { GitHubError } from "@/components/auth/GithubError";
 import { GitHubReady } from "@/components/auth/GitHubReady";
 import { RepositorySelector } from "@/components/auth/RepositorySelector";
 import { createClient } from "@/lib/supabase/client";
+import { normalizeAppOrigin } from "@/lib/url/origin";
 
 const STATES = {
   login: "login",
@@ -56,7 +57,7 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const redirectTo = `${normalizeAppOrigin(window.location.origin)}/auth/callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "github",
         options: {

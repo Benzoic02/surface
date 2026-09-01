@@ -3,6 +3,7 @@ import { getAuthenticatedGitHubIntegration, GitHubApiError } from "@/lib/github/
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { buildSurfaceAttentionResult, formatAttentionReport } from "@/lib/analysis/attention-engine";
+import { buildReviewDecision } from "@/lib/analysis/review-decision";
 import { buildAttentionReasoningContext, GeminiReasoningProvider, reasonAboutAttention } from "@/lib/analysis/reasoning";
 
 type IntelligenceReportRequest = {
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
     const reasoningStart = Date.now();
     const reasoningContext = buildAttentionReasoningContext(assessment);
     const reasoningResult = await reasonAboutAttention(assessment, new GeminiReasoningProvider());
+    const reviewDecision = buildReviewDecision(assessment);
     trace.push({ step: "ai_reasoning", status: "completed", ms: Date.now() - reasoningStart, detail: `AI reasoning produced ${reasoningResult.findings.length} findings.` });
 
     trace.push({ step: "response_format", status: "completed", ms: Date.now() - reasoningStart, detail: "Structured pipeline output assembled." });
@@ -126,6 +128,7 @@ export async function POST(request: Request) {
         assessment,
         report: deterministicReport,
         reasoningContext,
+        reviewDecision,
       },
       reasoning: {
         provider: "gemini",
