@@ -142,55 +142,21 @@ function buildWhyTheseNarrative(
   analysis: SurfaceAnalysisResult | null | undefined,
 ) {
   if (analysis && analysis.findings.length > 0) {
-    const categories = new Set(analysis.findings.map((finding) => finding.category));
+    const topDrivers = [...analysis.findings]
+      .sort((left, right) => Number(right.confidence ?? 0) - Number(left.confidence ?? 0))
+      .slice(0, 3)
+      .map((finding) => `${finding.filePath} — ${finding.title}`);
 
-    if (categories.has("security")) {
-      return "Surface emphasized the security boundary because the highest-risk findings sit on trust, auth, or access control surfaces that require a human review before merge.";
-    }
-
-    if (categories.has("correctness")) {
-      return "Surface emphasized the correctness boundary because the reviewed changes alter execution paths or validation logic that can change behavior without obvious syntax issues.";
-    }
-
-    if (categories.has("performance")) {
-      return "Surface emphasized the performance boundary because the change affects throughput or scaling behavior in paths that can degrade user-facing responsiveness.";
-    }
-
-    if (categories.has("data_integrity")) {
-      return "Surface emphasized data integrity because the modified path can affect persisted state or transformation rules that are difficult to reverse once deployed.";
-    }
-
-    return `Surface focused on ${analysis.findings.length} findings that map to the most impactful files in this change set, prioritizing review effort on the paths with the clearest operational risk.`;
+    return topDrivers.length > 0
+      ? `Top drivers: ${topDrivers.join(" · ")}`
+      : "Surface has detected review-worthy changes in this pull request.";
   }
 
   if (!item) {
-    return "Surface is still waiting for a fresh analysis run to rank the highest-risk files in this pull request.";
+    return "No Surface assessment has been generated for this pull request yet.";
   }
 
-  const title = item.title.toLowerCase();
-  const repo = item.repositoryFullName.toLowerCase();
-
-  if (title.includes("webhook") || title.includes("payment") || title.includes("billing") || repo.includes("payment")) {
-    return "These stand out because the payment and webhook path is where a retry bug or auth slip can duplicate work, stall processing, or create a costly failure users cannot recover from quickly.";
-  }
-
-  if (title.includes("auth") || title.includes("token") || title.includes("session") || title.includes("permission")) {
-    return "These stand out because the auth boundary is the highest-trust layer in the app, and a small token or session change can widen access unexpectedly.";
-  }
-
-  if (title.includes("api") || title.includes("endpoint") || title.includes("schema") || title.includes("database")) {
-    return "These stand out because the API boundary is where a small contract or schema change can cascade across services and break clients in ways that are hard to trace.";
-  }
-
-  if (title.includes("deploy") || title.includes("config") || title.includes("ci") || title.includes("infra")) {
-    return "These stand out because deployment and config changes can alter release behavior across the whole system without obvious local symptoms.";
-  }
-
-  if (title.includes("test") || title.includes("docs") || title.includes("lint") || title.includes("format")) {
-    return "These stand out because even small validation and cleanup changes can hide regressions or accidental scope creep if the review is rushed.";
-  }
-
-  return `These stand out because ${item.repositoryFullName} is carrying the highest-impact path in this change set, where a small decision can ripple into user-facing behavior and operational safety.`;
+  return `No findings are present in the current Surface analysis for ${item.repositoryFullName}#${item.number}.`;
 }
 
 function AttentionPriorityColumn({
@@ -265,10 +231,12 @@ export default function DashboardContent({
   user,
   data,
   analyses = {},
+  lifecycles = {},
 }: {
   user: AuthenticatedUser;
   data: AuthenticatedGitHubData;
   analyses?: Record<string, SurfaceAnalysisResult | null>;
+  lifecycles?: Record<string, string>;
 }) {
   const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
@@ -288,13 +256,18 @@ export default function DashboardContent({
     .map((item) => {
       const key = `${item.repositoryFullName}#${item.number}`;
       const analysis = analyses[key] ?? null;
-      return { item, analysis };
+      const lifecycleStatus = lifecycles[key] ?? (analysis ? "completed" : "not_analyzed");
+      return { item, analysis, lifecycleStatus };
     })
-    .filter((entry) => entry.analysis !== null)
-    .sort((a, b) => new Date(b.analysis!.analyzedAt).getTime() - new Date(a.analysis!.analyzedAt).getTime());
+    .filter(({ analysis, lifecycleStatus }) => analysis !== null || lifecycleStatus === "queued" || lifecycleStatus === "running" || lifecycleStatus === "failed" || lifecycleStatus === "stale")
+    .sort((a, b) => {
+      const leftTime = a.analysis?.analyzedAt ? new Date(a.analysis.analyzedAt).getTime() : Date.now();
+      const rightTime = b.analysis?.analyzedAt ? new Date(b.analysis.analyzedAt).getTime() : Date.now();
+      return rightTime - leftTime;
+    });
 
   const latestAnalyzed = analyzedEntries[0] ?? null;
-  const analyzedCount = analyzedEntries.length;
+  const analyzedCount = analyzedEntries.filter(({ analysis }) => analysis !== null).length;
   const pendingCount = Math.max(data.pullRequests.length - analyzedCount, 0);
   const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
 

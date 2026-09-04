@@ -1,7 +1,7 @@
 import "server-only";
 
 import { githubJson, type AuthenticatedGitHubIntegration } from "@/lib/github/service";
-import type { GitHubRepositoryResponse, SurfaceRepository } from "@/lib/github/types";
+import type { GitHubRepositoryResponse, SurfaceRepository, SurfaceRepositoryContributor } from "@/lib/github/types";
 
 function normalizeRepository(repository: GitHubRepositoryResponse): SurfaceRepository {
   const [fallbackOwner = ""] = repository.full_name.split("/");
@@ -21,6 +21,32 @@ function normalizeRepository(repository: GitHubRepositoryResponse): SurfaceRepos
   };
 }
 
+async function getRepositoryContributors(
+  integration: AuthenticatedGitHubIntegration,
+  repository: GitHubRepositoryResponse,
+): Promise<SurfaceRepositoryContributor[]> {
+  try {
+    const contributors = await githubJson<Array<{ login: string; avatar_url: string | null }>>(
+      integration,
+      `https://api.github.com/repos/${repository.full_name}/contributors?per_page=5`,
+    );
+
+    if (!Array.isArray(contributors)) {
+      return [];
+    }
+
+    return contributors
+      .filter((contributor) => contributor.login)
+      .map((contributor) => ({
+        login: contributor.login,
+        avatarUrl: contributor.avatar_url,
+      }))
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 export async function getRepositories(
   integration: AuthenticatedGitHubIntegration,
 ): Promise<SurfaceRepository[]> {
@@ -33,5 +59,16 @@ export async function getRepositories(
     throw new Error("GitHub returned an invalid repository response");
   }
 
-  return repositories.map(normalizeRepository);
+  const results = await Promise.all(
+    repositories.map(async (repository) => {
+      const normalized = normalizeRepository(repository);
+      const contributors = await getRepositoryContributors(integration, repository);
+      if (contributors.length > 0) {
+        normalized.contributors = contributors;
+      }
+      return normalized;
+    }),
+  );
+
+  return results;
 }

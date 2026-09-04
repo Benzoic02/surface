@@ -45,6 +45,8 @@ export type RankedChangeUnit = Omit<ChangeUnit, "signals"> & {
   repositorySignals: AttentionSignal[];
 };
 
+export type AttentionReviewDecision = "must_review" | "review" | "skim" | "ignore";
+
 export type SurfaceAttentionAssessment = {
   pullRequest: { id: string; number: number; repositoryFullName: string };
   repository: SurfacePullRequestAnalysisInput["repository"];
@@ -53,6 +55,9 @@ export type SurfaceAttentionAssessment = {
   totalDeletions: number;
   overallAttentionScore: number;
   overallPriority: AttentionPriority;
+  overallScore: number;
+  priority: AttentionPriority;
+  reviewDecision: AttentionReviewDecision;
   rankedFiles: RankedAttentionFile[];
   attentionFiles: RankedAttentionFile[];
   secondaryFiles: RankedAttentionFile[];
@@ -64,6 +69,7 @@ export type SurfaceAttentionAssessment = {
   evidence: EvidenceModel;
   changeUnits: RankedChangeUnit[];
   promotedChangeUnits: RankedChangeUnit[];
+  promotedChanges: RankedChangeUnit[];
   compressedSurface: {
     mustReview: RankedChangeUnit[];
     review: RankedChangeUnit[];
@@ -80,8 +86,16 @@ export type SurfaceAttentionAssessment = {
     validationEvidence: ValidationEvidence;
     confidence: number;
   };
+  repoAwareSignals: Array<{ filePath: string; signal: string; explanation: string }>;
+  dependencySignals: Array<{ from: string; to: string; relationship: string; strength: number; explanation: string }>;
   interactionSignals: Array<{ from: string; to: string; reason: string; strength: number }>;
   validationEvidence: ValidationEvidence;
+  validationState: "passed" | "failed" | "unknown";
+  riskFactors: string[];
+  mitigatingFactors: string[];
+  uncertainty: string[];
+  reasoning: { summary: string; narrative: string } | null;
+  analysisVersion: string;
   explanations: string[];
 };
 
@@ -258,6 +272,46 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
   const confidence = Math.min(0.99, Math.max(0.4, context.completeness.complete ? 0.92 : 0.74 + (context.completeness.filesOmitted === 0 ? 0.12 : -0.12)));
   const explanations = changeUnits.flatMap((unit) => unit.scoreSignals.map((signal) => `${unit.filePath}: ${signal.explanation}`)).slice(0, 30);
   const evidenceModel = buildEvidenceModel(context, evidence);
+  const promotedChangeUnits = changeUnits.filter((unit) => unit.reviewPriority === "must_review" || unit.reviewPriority === "review");
+  const reviewDecision: AttentionReviewDecision = promotedChangeUnits.some((unit) => unit.reviewPriority === "must_review" || unit.attentionLevel === "critical")
+    ? "must_review"
+    : promotedChangeUnits.some((unit) => unit.reviewPriority === "review" || unit.attentionLevel === "high")
+      ? "review"
+      : changeUnits.some((unit) => unit.reviewPriority === "skim" || unit.attentionLevel === "medium")
+        ? "skim"
+        : "ignore";
+  const riskFactors = Array.from(new Set([
+    ...evidenceModel.riskFactors,
+    ...changeUnits.flatMap((unit) => unit.rawSignals),
+    ...changeUnits.flatMap((unit) => unit.reasons.filter((reason) => /auth|security|dependency|behavior|validation|migration|permission|payment|database/i.test(reason))),
+  ])).slice(0, 20);
+  const mitigatingFactors = Array.from(new Set([
+    ...evidenceModel.mitigatingFactors,
+    ...evidenceModel.evidence.filter((item) => item.direction === "decreases_attention").map((item) => item.signal),
+  ])).slice(0, 20);
+  const repoAwareSignals = Object.entries(blastRadius).flatMap(([filePath, radius]) => radius.signals.map((signal) => ({
+    filePath,
+    signal: signal.signal,
+    explanation: signal.explanation,
+  })));
+  const dependencySignals = (repoContext.dependencyEdges ?? []).map((edge) => ({
+    from: edge.from,
+    to: edge.to,
+    relationship: edge.relationship,
+    strength: edge.strength,
+    explanation: edge.explanation,
+  }));
+  const validationState: "passed" | "failed" | "unknown" = evidence.test.status === "failed" || evidence.build.status === "failed" || evidence.lint.status === "failed"
+    ? "failed"
+    : evidence.test.status === "passed" || evidence.build.status === "passed" || evidence.lint.status === "passed"
+      ? "passed"
+      : "unknown";
+  const uncertainty = Array.from(new Set([
+    ...evidenceModel.uncertainty,
+    ...(context.completeness.complete ? [] : ["incomplete_context"]),
+    ...(context.completeness.patchesTruncated ? ["patches_truncated"] : []),
+    ...(context.completeness.filesTruncated ? ["files_truncated"] : []),
+  ])).slice(0, 20);
 
   return {
     pullRequest: { id: context.pullRequest.id, number: context.pullRequest.number, repositoryFullName: context.pullRequest.repositoryFullName },
@@ -267,6 +321,9 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
     totalDeletions: rankedFiles.reduce((sum, file) => sum + file.deletions, 0),
     overallAttentionScore,
     overallPriority,
+    overallScore: overallAttentionScore,
+    priority: overallPriority,
+    reviewDecision,
     rankedFiles: rankedFiles,
     attentionFiles: surface.attentionFiles,
     secondaryFiles: surface.secondaryFiles,
@@ -277,7 +334,8 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
     confidence,
     evidence: evidenceModel,
     changeUnits,
-    promotedChangeUnits: changeUnits.filter((unit) => unit.reviewPriority === "must_review" || unit.reviewPriority === "review"),
+    promotedChangeUnits: promotedChangeUnits,
+    promotedChanges: promotedChangeUnits,
     compressedSurface,
     repositoryAware: {
       context: repoContext,
@@ -286,8 +344,16 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
       validationEvidence: evidence,
       confidence,
     },
+    repoAwareSignals,
+    dependencySignals,
     interactionSignals: interactionGraph.edges,
     validationEvidence: evidence,
+    validationState,
+    riskFactors,
+    mitigatingFactors,
+    uncertainty,
+    reasoning: null,
+    analysisVersion: "v1",
     explanations,
   };
 }

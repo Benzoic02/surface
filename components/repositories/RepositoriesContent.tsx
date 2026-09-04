@@ -216,6 +216,38 @@ export default function RepositoriesContent({
     ? repositoryInsights.find((insight) => insight.repository.fullName === selectedRepository.fullName) ?? null
     : null;
 
+  const contributorStack = (
+    repository: AuthenticatedGitHubData["repositories"][number],
+    openPrs: number,
+  ) => {
+    const contributors = (repository as AuthenticatedGitHubData["repositories"][number] & { contributors?: Array<{ login: string; avatarUrl: string | null }> }).contributors ?? [];
+    const visible = contributors.slice(0, 3);
+    const hiddenCount = Math.max(0, contributors.length - visible.length);
+
+    return (
+      <div className="flex items-center justify-between gap-3 pt-4">
+        <div className="flex items-center">
+          <div className="flex -space-x-2">
+            {visible.map((contributor) => (
+              <img
+                key={contributor.login}
+                src={contributor.avatarUrl ?? `https://github.com/${contributor.login}.png`}
+                alt={`${contributor.login} avatar`}
+                className="h-7 w-7 rounded-full border border-bg-primary bg-bg-secondary object-cover"
+              />
+            ))}
+            {hiddenCount > 0 ? (
+              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-bg-primary bg-bg-secondary text-[0.55rem] font-medium text-content-muted">
+                +{hiddenCount}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="text-small text-content-muted">{openPrs} open PRs</div>
+      </div>
+    );
+  };
+
   return (
     <AppShell user={user}>
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -226,20 +258,20 @@ export default function RepositoriesContent({
               <h1 className="mt-3 text-h2 font-semibold text-content-primary">Your connected codebases</h1>
               <p className="mt-2 text-body text-content-secondary">Your connected codebases and their current review surface.</p>
             </div>
-            <div className="flex w-full max-w-xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search repositories"
-                  className="h-[46px] w-full rounded-[4px] border border-border bg-bg-secondary pl-9 pr-3 text-small text-content-primary placeholder:text-content-muted focus:border-teal/50 focus:outline-none"
-                  aria-label="Search repositories by name, owner, or description"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex h-[46px] items-center gap-2 rounded-[4px] bg-transparent px-0 py-2 text-small text-content-muted">
-                  <Filter size={14} />
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+              <div className="flex w-full items-center overflow-hidden rounded-[4px] border border-border bg-bg-secondary text-small text-content-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.02)]">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted" />
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search repositories"
+                    className="h-[46px] w-full border-0 bg-transparent pl-9 pr-3 text-small text-content-primary placeholder:text-content-muted focus:outline-none"
+                    aria-label="Search repositories by name, owner, or description"
+                  />
+                </div>
+                <div className="flex h-[46px] items-center border-l border-border bg-transparent pl-2 pr-2 text-content-muted">
+                  <Filter size={14} className="mr-2" />
                   <FilterSelect
                     value={filter}
                     label="Filter repositories"
@@ -251,30 +283,30 @@ export default function RepositoriesContent({
                       { value: "no_open_prs", label: "No open PRs" },
                       { value: "recently_analyzed", label: "Recently analyzed" },
                     ]}
-                    className="min-w-[170px] border-0 bg-transparent px-0 py-0 shadow-none hover:bg-transparent focus:border-0"
+                    className="min-w-[170px] border-0 bg-transparent px-0 py-0 shadow-none hover:bg-transparent focus:border-0 rounded-none"
                   />
                 </div>
+              </div>
 
-                <div className="flex h-[46px] overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-1" title="Choose repository view">
-                  {([
-                    { value: "list", label: "List", icon: <ListIcon className="h-4 w-4" /> },
-                    { value: "grid", label: "Grid", icon: <GridIcon className="h-4 w-4" /> },
-                  ] as const).map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => setView(option.value)}
-                      className={`flex h-full items-center justify-center gap-2 rounded-[4px] px-3 transition-colors ${
-                        view === option.value ? "bg-bg-elevated text-content-primary shadow-sm" : "text-content-muted hover:text-content-primary"
-                      }`}
-                      aria-pressed={view === option.value}
-                      title={option.label}
-                    >
-                      {option.icon}
-                      <span className="text-small">{option.label}</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="flex h-[46px] shrink-0 overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-1" title="Choose repository view">
+                {([
+                  { value: "list", label: "List", icon: <ListIcon className="h-4 w-4" /> },
+                  { value: "grid", label: "Grid", icon: <GridIcon className="h-4 w-4" /> },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setView(option.value)}
+                    className={`flex h-full items-center justify-center gap-2 rounded-[4px] px-3 transition-colors ${
+                      view === option.value ? "bg-bg-elevated text-content-primary shadow-sm" : "text-content-muted hover:text-content-primary"
+                    }`}
+                    aria-pressed={view === option.value}
+                    title={option.label}
+                  >
+                    {option.icon}
+                    <span className="text-small">{option.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -398,6 +430,7 @@ export default function RepositoriesContent({
                           <p className="line-clamp-4 min-h-[4.5rem] text-small leading-6 text-content-secondary">
                             {repository.description || "No description provided by GitHub."}
                           </p>
+                          {contributorStack(repository, openPullRequests.length)}
                         </div>
 
                         <div className="mt-auto grid gap-4 border-t border-border pt-4 sm:grid-cols-[1.2fr_1.1fr_0.9fr]">

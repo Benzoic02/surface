@@ -1,8 +1,9 @@
-import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
+import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubIntegration, GitHubApiError } from "@/lib/github/service";
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { syncPullRequest, syncRepository } from "@/lib/persistence/sync";
+import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
 
 const VALID_REPO_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 
@@ -11,6 +12,8 @@ export type ReportPageData = {
   changedFiles: Awaited<ReturnType<typeof getPullRequestFiles>>["files"];
   context: ReturnType<typeof buildPullRequestAnalysisContext>;
   analysis: Awaited<ReturnType<typeof getLatestAnalysisForPullRequest>>;
+  lifecycle: Awaited<ReturnType<typeof getPullRequestAnalysisLifecycle>>;
+  assessment: ReturnType<typeof buildAssessmentView>;
 };
 
 export type ReportPageLoadResult =
@@ -89,6 +92,19 @@ export async function loadReportPageData({
       repositoryFullName: pullRequest.repositoryFullName,
       pullRequestNumber: pullRequest.number,
     });
+    const lifecycle = await getPullRequestAnalysisLifecycle({
+      userId: integrationResult.integration.userId,
+      repositoryFullName: pullRequest.repositoryFullName,
+      pullRequestNumber: pullRequest.number,
+    });
+    const assessment = buildAssessmentView(analysis, {
+      status: lifecycle.latestStatus,
+      analyzedAt: analysis?.analyzedAt ?? null,
+      id: analysis?.pullRequest.id ?? null,
+      headSha: pullRequest.headSha ?? null,
+      stale: lifecycle.latestStatus === "stale",
+      current: lifecycle.latestStatus !== "stale" && lifecycle.latestStatus !== "failed",
+    });
 
     return {
       ok: true,
@@ -97,6 +113,8 @@ export async function loadReportPageData({
         changedFiles: files.files,
         context,
         analysis,
+        lifecycle,
+        assessment,
       },
     };
   } catch (error) {

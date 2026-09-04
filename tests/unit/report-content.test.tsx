@@ -86,7 +86,7 @@ describe("report content attention summary", () => {
           { severity: "low", category: "maintainability", title: "Docs updated", explanation: "Documentation changed only.", filePath: "README.md", startLine: 1, endLine: 4, evidence: "Docs-only update.", suggestedFix: null, confidence: 0.67 },
         ],
       },
-    } as Parameters<typeof buildAttentionSummary>[0]);
+    } as unknown as Parameters<typeof buildAttentionSummary>[0]);
 
     expect(summary.attentionLevel).toBe("HIGH ATTENTION");
     expect(summary.tiers.must_review).toBe(2);
@@ -170,7 +170,7 @@ describe("report content attention summary", () => {
               { severity: "critical", category: "security", title: "Session validation changed", explanation: "Authentication behavior is changed.", filePath: "src/auth/session.ts", startLine: 42, endLine: 67, evidence: "Security-sensitive auth path detected.", suggestedFix: null, confidence: 0.99 },
             ],
           },
-        } as Parameters<typeof ReportContent>[0]["initialData"]}
+        } as unknown as Parameters<typeof ReportContent>[0]["initialData"]}
       />,
     );
 

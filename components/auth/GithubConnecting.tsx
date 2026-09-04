@@ -8,14 +8,14 @@ export function GitHubConnecting({ onNext, onCancel }: GitHubConnectingProps) {
     <section className="mx-auto w-full max-w-2xl rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex w-full flex-col items-center text-center">
         <div className="flex h-12 w-12 items-center justify-center">
-          <img src="/insight-svgrepo-com.svg" alt="" className="h-6 w-6" aria-hidden="true" />
+          <img src="/repo-git-svgrepo-com.svg?v=teal" alt="" className="h-8 w-8" aria-hidden="true" />
         </div>
 
         <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
-          Connecting to GitHub...
+          Connect GitHub
         </h1>
         <p className="mt-3 text-sm text-content-secondary">
-          Surface is opening the GitHub authorization flow. This interface is a prototype of the GitHub connection experience.
+          Install Surface AI to give Surface access to the repositories you choose.
         </p>
 
         <div
@@ -59,7 +59,7 @@ export function GitHubConnecting({ onNext, onCancel }: GitHubConnectingProps) {
               <animate begin="spinner_Aguh.end" attributeName="cx" calcMode="spline" dur="0.5s" keySplines=".36,.6,.31,1" values="12;20" fill="freeze" />
             </circle>
           </svg>
-          <span className="text-sm text-content-muted">Waiting for GitHub authorization...</span>
+          <span className="text-sm text-content-muted">Preparing the GitHub App installation flow...</span>
         </div>
 
         <div className="mt-5 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
@@ -68,7 +68,7 @@ export function GitHubConnecting({ onNext, onCancel }: GitHubConnectingProps) {
             onClick={onNext}
             className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-[4px] bg-teal px-3 py-2.5 text-sm font-semibold text-black transition duration-150 hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary sm:w-auto"
           >
-            Continue to repository setup
+            Continue to GitHub
           </button>
           <button
             type="button"

@@ -3,8 +3,53 @@ import { createClient } from "@/lib/supabase/server";
 import {
   buildFindingRecord,
 } from "@/lib/analysis/storage";
-import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
+import type { SurfaceAnalysisFinding, SurfaceAnalysisResult } from "@/lib/analysis/types";
+import type { SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
 import { syncPullRequest, syncRepository } from "@/lib/persistence/sync";
+
+function canonicalAssessmentToLegacyResult(result: SurfaceAttentionAssessment & {
+  provider?: string;
+  model?: string;
+  analyzedAt?: string;
+  status?: "completed";
+  summary?: string;
+  findings?: SurfaceAnalysisResult["findings"];
+}): SurfaceAnalysisResult {
+  const findings: SurfaceAnalysisFinding[] = (Array.isArray(result.findings) && result.findings.length > 0
+    ? result.findings
+    : (result.promotedChangeUnits ?? result.changeUnits ?? []).map((unit) => ({
+        severity: (unit.reviewPriority === "must_review" ? "critical" : unit.reviewPriority === "review" ? "high" : unit.reviewPriority === "skim" ? "medium" : "low") as SurfaceAnalysisFinding["severity"],
+        category: /auth|session|permission|security|token/i.test(unit.filePath) ? "security" : /database|migration|schema/i.test(unit.filePath) ? "data_integrity" : /api|route|dependency|shared|service/i.test(unit.filePath) ? "compatibility" : "correctness",
+        title: unit.filePath,
+        explanation: unit.reasons.join("; ") || "Surface identified this change as part of the promoted attention surface.",
+        filePath: unit.filePath,
+        startLine: unit.startLine ?? null,
+        endLine: unit.endLine ?? null,
+        evidence: unit.reasons.join("; ") || unit.filePath,
+        suggestedFix: null,
+        confidence: 0.8,
+      })) as SurfaceAnalysisFinding[]);
+
+  return {
+    pullRequest: {
+      id: result.pullRequest.id,
+      number: result.pullRequest.number,
+      repositoryFullName: result.pullRequest.repositoryFullName,
+    },
+    repository: {
+      owner: result.repository.owner,
+      name: result.repository.name,
+      fullName: result.repository.fullName,
+    },
+    provider: result.provider ?? "surface-deterministic",
+    model: result.model ?? "surface-attention-v1",
+    analyzedAt: result.analyzedAt ?? new Date().toISOString(),
+    status: result.status ?? "completed",
+    context: result.context,
+    summary: result.summary ?? result.reasoning?.summary ?? "Surface completed the deterministic attention assessment.",
+    findings,
+  };
+}
 
 export type PersistedAnalysisResult = {
   ok: true;
@@ -20,7 +65,7 @@ export async function saveAnalysisResult({
 }: {
   userId: string;
   pullRequest: SurfacePullRequestDetails;
-  result: SurfaceAnalysisResult;
+  result: SurfaceAnalysisResult | (SurfaceAttentionAssessment & { provider?: string; model?: string; analyzedAt?: string; status?: "completed"; summary?: string; findings?: SurfaceAnalysisResult["findings"]; });
   files?: Array<{
     path: string;
     status: string;
@@ -35,6 +80,7 @@ export async function saveAnalysisResult({
   }>;
 }): Promise<PersistedAnalysisResult | { ok: false; error: string }> {
   try {
+    const normalizedResult = "pullRequest" in result && "repository" in result && "context" in result && "findings" in result ? result as SurfaceAnalysisResult : canonicalAssessmentToLegacyResult(result as SurfaceAttentionAssessment & { provider?: string; model?: string; analyzedAt?: string; status?: "completed"; summary?: string; findings?: SurfaceAnalysisResult["findings"]; });
     const repository = await syncRepository(userId, {
       id: pullRequest.repositoryFullName,
       owner: pullRequest.repositoryOwner,
@@ -58,14 +104,14 @@ export async function saveAnalysisResult({
         {
           pull_request_id: pullRequestId,
           user_id: userId,
-          provider: result.provider,
-          model: result.model,
+          provider: normalizedResult.provider,
+          model: normalizedResult.model,
           status: "completed",
-          context_complete: result.context.complete,
+          context_complete: normalizedResult.context.complete,
           context_file_count: files?.length ?? 0,
           context_token_estimate: null,
-          started_at: result.analyzedAt,
-          completed_at: result.analyzedAt,
+          started_at: normalizedResult.analyzedAt,
+          completed_at: normalizedResult.analyzedAt,
           failed_at: null,
           error_code: null,
           error_message_safe: null,
@@ -78,20 +124,22 @@ export async function saveAnalysisResult({
       return { ok: false, error: analysisRunInsert.error.message };
     }
 
+    const findings = normalizedResult.findings ?? [];
+
     const analysisResultInsert = await supabase
       .from("analysis_results")
       .insert([
         {
           analysis_run_id: analysisRunInsert.data.id,
-          summary: result.summary,
-          finding_count: result.findings.length,
+          summary: normalizedResult.summary,
+          finding_count: findings.length,
           metadata: {
-            provider: result.provider,
-            model: result.model,
-            analyzedAt: result.analyzedAt,
-            context: result.context,
-            repository: result.repository,
-            pullRequest: result.pullRequest,
+            provider: normalizedResult.provider,
+            model: normalizedResult.model,
+            analyzedAt: normalizedResult.analyzedAt,
+            context: normalizedResult.context,
+            repository: normalizedResult.repository,
+            pullRequest: normalizedResult.pullRequest,
           },
         },
       ])
@@ -102,7 +150,7 @@ export async function saveAnalysisResult({
       return { ok: false, error: analysisResultInsert.error.message };
     }
 
-    const findingsRows = result.findings.map((finding) => buildFindingRecord({
+    const findingsRows = findings.map((finding) => buildFindingRecord({
       analysisResultId: analysisResultInsert.data.id,
       finding,
     }));
@@ -236,5 +284,103 @@ export async function getLatestAnalysisForPullRequest({
     context,
     summary: typeof resultQuery.data.summary === "string" ? resultQuery.data.summary : "",
     findings,
+  };
+}
+
+export type PullRequestAnalysisLifecycle = {
+  latestStatus: "not_analyzed" | "queued" | "running" | "completed" | "failed" | "stale";
+  latestJob: null | {
+    id: string;
+    status: string;
+    created_at: string | null;
+    started_at: string | null;
+    completed_at: string | null;
+    failed_at: string | null;
+    stale_at: string | null;
+    error_code: string | null;
+    error_message_safe: string | null;
+    head_sha: string | null;
+    analysis_run_id: string | null;
+  };
+  history: Array<{
+    id: string;
+    status: string;
+    created_at: string | null;
+    started_at: string | null;
+    completed_at: string | null;
+    failed_at: string | null;
+    stale_at: string | null;
+    error_code: string | null;
+    error_message_safe: string | null;
+    head_sha: string | null;
+    analysis_run_id: string | null;
+  }>;
+};
+
+export async function getPullRequestAnalysisLifecycle({
+  userId,
+  repositoryFullName,
+  pullRequestNumber,
+}: {
+  userId: string;
+  repositoryFullName: string;
+  pullRequestNumber: number;
+}): Promise<PullRequestAnalysisLifecycle> {
+  const supabase = await createClient();
+
+  const repositoryQuery = await supabase
+    .from("repositories")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("full_name", repositoryFullName)
+    .maybeSingle();
+
+  if (repositoryQuery.error || !repositoryQuery.data) {
+    return { latestStatus: "not_analyzed", latestJob: null, history: [] };
+  }
+
+  const pullRequestQuery = await supabase
+    .from("pull_requests")
+    .select("id")
+    .eq("repository_id", repositoryQuery.data.id)
+    .eq("number", pullRequestNumber)
+    .maybeSingle();
+
+  if (pullRequestQuery.error || !pullRequestQuery.data) {
+    return { latestStatus: "not_analyzed", latestJob: null, history: [] };
+  }
+
+  const { data, error } = await supabase
+    .from("analysis_jobs")
+    .select("id,status,created_at,started_at,completed_at,failed_at,stale_at,last_error_code,last_error_safe,head_sha,analysis_run_id")
+    .eq("user_id", userId)
+    .eq("pull_request_id", pullRequestQuery.data.id)
+    .order("created_at", { ascending: false });
+
+  if (error || !data) {
+    return { latestStatus: "not_analyzed", latestJob: null, history: [] };
+  }
+
+  const history = (data as Array<Record<string, unknown>>).map((job) => ({
+    id: String(job.id ?? ""),
+    status: String(job.status ?? "queued"),
+    created_at: typeof job.created_at === "string" ? job.created_at : null,
+    started_at: typeof job.started_at === "string" ? job.started_at : null,
+    completed_at: typeof job.completed_at === "string" ? job.completed_at : null,
+    failed_at: typeof job.failed_at === "string" ? job.failed_at : null,
+    stale_at: typeof job.stale_at === "string" ? job.stale_at : null,
+    error_code: typeof job.last_error_code === "string" ? job.last_error_code : null,
+    error_message_safe: typeof job.last_error_safe === "string" ? job.last_error_safe : null,
+    head_sha: typeof job.head_sha === "string" ? job.head_sha : null,
+    analysis_run_id: typeof job.analysis_run_id === "string" ? job.analysis_run_id : null,
+  }));
+
+  const latest = history[0] ?? null;
+  const latestStatus = latest ? (latest.status as "not_analyzed" | "queued" | "running" | "completed" | "failed" | "stale") : "not_analyzed";
+
+  return {
+    latestStatus: latestStatus === "completed" || latestStatus === "failed" || latestStatus === "queued" || latestStatus === "running" || latestStatus === "stale" ? latestStatus : "not_analyzed",
+    latestJob: latest,
+    history,
   };
 }

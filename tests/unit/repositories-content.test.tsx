@@ -31,6 +31,10 @@ describe("repositories content intelligence view", () => {
               updatedAt: "2026-08-31T10:00:00Z",
               openIssuesCount: 4,
               language: "TypeScript",
+              contributors: [
+                { login: "alex", avatarUrl: "https://avatars.githubusercontent.com/u/101?v=4" },
+                { login: "mara", avatarUrl: "https://avatars.githubusercontent.com/u/102?v=4" },
+              ],
             },
           ],
           pullRequests: [
@@ -83,8 +87,10 @@ describe("repositories content intelligence view", () => {
     );
 
     expect(markup).toContain("Your connected codebases");
-    expect(markup).toContain("Needs attention");
+    expect(markup).toContain("All");
     expect(markup).toContain("HIGH ATTENTION");
     expect(markup).toContain("Analyzed recently");
+    expect(markup).toContain("https://avatars.githubusercontent.com/u/101?v=4");
+    expect(markup).toContain("https://avatars.githubusercontent.com/u/102?v=4");
   });
 });

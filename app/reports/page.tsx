@@ -3,16 +3,33 @@ import AppShell from "@/components/layout/AppShell";
 import { ReportsWorkspace } from "@/components/reports/ReportsWorkspace";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
-import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
-import type { SurfaceAnalysisFinding } from "@/lib/analysis/types";
+import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
+import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
+import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
+import { bootstrapRecentSurfacePullRequests, resolveSurfaceRepository, selectRecentSurfacePullRequests } from "@/lib/reports/bootstrap";
 
 type Decision = "must_review" | "review" | "skim" | "ignore";
 
-function decisionFor(findings: SurfaceAnalysisFinding[]): Decision {
-  if (findings.some(({ severity }) => severity === "critical" || severity === "high")) return "must_review";
-  if (findings.some(({ severity }) => severity === "medium")) return "review";
-  if (findings.some(({ severity }) => severity === "low")) return "skim";
-  return "ignore";
+function normalizeDecision(status: string): Decision {
+  return status === "must_review" || status === "review" || status === "skim" || status === "ignore" ? status : "ignore";
+}
+
+function normalizeLifecycleStatus(
+  status: string,
+): "not_analyzed" | "analyzing" | "complete" | "failed" | "incomplete" {
+  switch (status) {
+    case "queued":
+    case "running":
+      return "analyzing";
+    case "completed":
+      return "complete";
+    case "failed":
+      return "failed";
+    case "stale":
+      return "incomplete";
+    default:
+      return "not_analyzed";
+  }
 }
 
 export default async function ReportsPage() {
@@ -20,7 +37,28 @@ export default async function ReportsPage() {
   if (!user) redirect("/login");
 
   const githubResult = await getAuthenticatedGitHubData();
-  const pullRequests = githubResult.ok ? githubResult.data.pullRequests : [];
+  let pullRequests = githubResult.ok ? githubResult.data.pullRequests : [];
+
+  const integrationResult = await getAuthenticatedGitHubIntegration();
+  if (integrationResult.ok) {
+    const surfaceRepository = await resolveSurfaceRepository(integrationResult.integration).catch(() => null);
+    if (surfaceRepository) {
+      try {
+        await bootstrapRecentSurfacePullRequests(integrationResult.integration, surfaceRepository, 3);
+        const recentSurfacePullRequests = await selectRecentSurfacePullRequests(integrationResult.integration, surfaceRepository, 3);
+        if (recentSurfacePullRequests.length > 0) {
+          pullRequests = recentSurfacePullRequests;
+        }
+      } catch (error) {
+        console.warn("Surface reports bootstrap failed", {
+          userId: integrationResult.integration.userId,
+          repository: surfaceRepository.fullName,
+          error: error instanceof Error ? error.message : "unknown_error",
+        });
+      }
+    }
+  }
+
   const records = await Promise.all(
     pullRequests.map(async (pullRequest) => {
       const analysis = await getLatestAnalysisForPullRequest({
@@ -28,14 +66,27 @@ export default async function ReportsPage() {
         repositoryFullName: pullRequest.repositoryFullName,
         pullRequestNumber: pullRequest.number,
       });
+      const lifecycle = await getPullRequestAnalysisLifecycle({
+        userId: user.id,
+        repositoryFullName: pullRequest.repositoryFullName,
+        pullRequestNumber: pullRequest.number,
+      });
       const findings = analysis?.findings ?? [];
+      const assessmentView = buildAssessmentView(analysis, {
+        status: lifecycle.latestStatus,
+        analyzedAt: analysis?.analyzedAt ?? null,
+        id: analysis?.pullRequest.id ?? null,
+        headSha: null,
+        stale: lifecycle.latestStatus === "stale",
+        current: lifecycle.latestStatus !== "stale" && lifecycle.latestStatus !== "failed",
+      });
 
       return {
         pullRequest,
-        status: analysis ? "complete" as const : "not_analyzed" as const,
+        status: normalizeLifecycleStatus(lifecycle.latestStatus),
         findings: findings.length,
-        summary: analysis?.summary ?? null,
-        decision: decisionFor(findings),
+        summary: assessmentView.summary,
+        decision: normalizeDecision(assessmentView.reviewDecision),
         categories: Array.from(new Set(findings.map(({ category }) => category))).slice(0, 3),
       };
     }),
