@@ -4,6 +4,7 @@ import { getCurrentGitHubUser, githubJson, type AuthenticatedGitHubIntegration }
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { syncRepository, syncPullRequest } from "@/lib/persistence/sync";
 import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
+import { claimMonitoredPullRequest } from "@/lib/billing/entitlements";
 import { getAnalysisJobByIdempotencyKey } from "@/lib/analysis/analysis-jobs-repository";
 import { getRepositories } from "@/lib/repositories/service";
 import type { SurfacePullRequest, SurfaceRepository } from "@/lib/github/types";
@@ -147,6 +148,21 @@ export async function bootstrapRecentSurfacePullRequests(
           status: existingJob.status === "completed" ? "completed" as const : existingJob.status === "failed" ? "failed" as const : "queued" as const,
           headSha: details.headSha ?? null,
           analysisId: existingJob.analysis_run_id ?? undefined,
+        };
+      }
+
+      const monitoring = await claimMonitoredPullRequest({
+        userId: integration.userId,
+        repositoryFullName: `${repository.owner}/${repository.name}`,
+        pullRequestNumber: details.number,
+      });
+      if (!monitoring.ok) {
+        return {
+          number: details.number,
+          title: details.title,
+          status: "failed" as const,
+          headSha: details.headSha ?? null,
+          error: monitoring.reason === "limit_reached" ? "PR monitoring limit reached" : "Billing unavailable",
         };
       }
 

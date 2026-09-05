@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedGitHubIntegration, GitHubApiError } from "@/lib/github/service";
 import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
+import { claimMonitoredPullRequest } from "@/lib/billing/entitlements";
 
 type AnalysisRequest = {
   owner: string;
@@ -52,6 +53,18 @@ export async function POST(request: Request) {
   }
 
   try {
+    const monitoring = await claimMonitoredPullRequest({
+      userId: integrationResult.integration.userId,
+      repositoryFullName: `${input.owner}/${input.repository}`,
+      pullRequestNumber: input.number,
+    });
+    if (!monitoring.ok) {
+      return NextResponse.json(
+        { error: monitoring.reason, message: "You've reached your included PR monitoring limit for this month. Existing monitored PRs will continue receiving updates. Upgrade to monitor new pull requests." },
+        { status: monitoring.reason === "limit_reached" ? 403 : 503 },
+      );
+    }
+
     const pipelineResult = await analyzePullRequestIntelligence(integrationResult.integration, {
       userId: integrationResult.integration.userId,
       repositoryOwner: input.owner,

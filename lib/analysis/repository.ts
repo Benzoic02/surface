@@ -48,6 +48,11 @@ function canonicalAssessmentToLegacyResult(result: SurfaceAttentionAssessment & 
     context: result.context,
     summary: result.summary ?? result.reasoning?.summary ?? "Surface completed the deterministic attention assessment.",
     findings,
+    metrics: {
+      totalChangedLines: Math.max(0, result.totalAdditions + result.totalDeletions),
+      linesToReview: (result.promotedChangeUnits ?? []).reduce((total, unit) => total + Math.max(0, unit.additions + unit.deletions), 0),
+      estimatedReviewTimeSavedMinutes: Math.max(0, Math.round(((result.totalAdditions + result.totalDeletions) - (result.promotedChangeUnits ?? []).reduce((total, unit) => total + Math.max(0, unit.additions + unit.deletions), 0)) / 10)),
+    },
   };
 }
 
@@ -125,6 +130,20 @@ export async function saveAnalysisResult({
     }
 
     const findings = normalizedResult.findings ?? [];
+    const totalChangedLines = normalizedResult.metrics?.totalChangedLines ?? (files ?? []).reduce(
+      (total, file) => total + Math.max(0, file.additions) + Math.max(0, file.deletions),
+      0,
+    );
+    const findingPaths = new Set(findings.map((finding) => finding.filePath));
+    const linesToReview = normalizedResult.metrics?.linesToReview ?? (files ?? [])
+      .filter((file) => findingPaths.has(file.path))
+      .reduce((total, file) => total + Math.max(0, file.additions) + Math.max(0, file.deletions), 0);
+    const metrics = {
+      totalChangedLines,
+      linesToReview,
+      estimatedReviewTimeSavedMinutes: normalizedResult.metrics?.estimatedReviewTimeSavedMinutes
+        ?? Math.max(0, Math.round((totalChangedLines - linesToReview) / 10)),
+    };
 
     const analysisResultInsert = await supabase
       .from("analysis_results")
@@ -140,6 +159,7 @@ export async function saveAnalysisResult({
             context: normalizedResult.context,
             repository: normalizedResult.repository,
             pullRequest: normalizedResult.pullRequest,
+            metrics,
           },
         },
       ])
@@ -274,6 +294,8 @@ export async function getLatestAnalysisForPullRequest({
     filesOmitted: Number(analysisRunQuery.data.context_file_count ?? 0),
   };
 
+  const metrics = metadata.metrics as SurfaceAnalysisResult["metrics"] | undefined;
+
   return {
     pullRequest,
     repository,
@@ -284,6 +306,9 @@ export async function getLatestAnalysisForPullRequest({
     context,
     summary: typeof resultQuery.data.summary === "string" ? resultQuery.data.summary : "",
     findings,
+    metrics: metrics && typeof metrics.totalChangedLines === "number" && typeof metrics.linesToReview === "number" && typeof metrics.estimatedReviewTimeSavedMinutes === "number"
+      ? metrics
+      : undefined,
   };
 }
 

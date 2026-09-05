@@ -74,6 +74,76 @@ function formatRelativeAge(value: string | null | undefined, nowMs: number) {
   return `${days}d ago`;
 }
 
+function AttentionRatioBar({
+  attention,
+  className = "",
+}: {
+  attention: RepositoryInsight["attention"];
+  className?: string;
+}) {
+  const teal = attention.skim + attention.ignore;
+  const yellow = attention.review;
+  const red = attention.must_review;
+  const total = teal + yellow + red;
+  const segments = total === 0
+    ? [{ value: 1, color: "bg-teal" }, { value: 1, color: "bg-warning" }, { value: 1, color: "bg-[#ff0066]" }]
+    : [{ value: teal, color: "bg-teal" }, { value: yellow, color: "bg-warning" }, { value: red, color: "bg-[#ff0066]" }];
+  const icons = [
+    { src: "/tick-double-svgrepo-com.svg", color: "bg-teal" },
+    { src: "/review-screen-svgrepo-com.svg", color: "bg-warning" },
+    { src: "/risk-skull.svg", color: "bg-[#ff0066]" },
+  ];
+
+  return (
+    <div
+      className={`group/ratio relative flex h-3 w-full items-center gap-6 pr-6 ${className}`}
+      role="img"
+      aria-label={`Attention ratio: ${teal} low attention, ${yellow} review, ${red} must review`}
+      tabIndex={0}
+    >
+      {segments.map((segment, index) => {
+        const marker = icons[index];
+
+        return (
+          <span key={segment.color} className={`relative h-0.5 rounded-full ${segment.color}`} style={{ flex: `${segment.value} 1 0%` }}>
+            <span
+              aria-hidden="true"
+              className={`absolute -right-[18px] top-1/2 z-10 h-3 w-3 -translate-y-1/2 ${marker.color}`}
+              style={{
+                maskImage: `url(${marker.src})`,
+                maskPosition: "center",
+                maskRepeat: "no-repeat",
+                maskSize: "contain",
+                WebkitMaskImage: `url(${marker.src})`,
+                WebkitMaskPosition: "center",
+                WebkitMaskRepeat: "no-repeat",
+                WebkitMaskSize: "contain",
+              }}
+            />
+          </span>
+        );
+      })}
+      <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-3 w-72 -translate-x-1/2 rounded-[4px] border border-border bg-bg-elevated p-3 text-left opacity-0 shadow-dialog transition-opacity duration-150 group-hover/ratio:opacity-100 group-focus/ratio:opacity-100">
+        <p className="text-[0.62rem] uppercase tracking-[0.16em] text-content-muted">Attention mix</p>
+        <div className="mt-2 grid grid-cols-3 gap-3 text-small">
+          <div>
+            <p className="text-teal">Low attention</p>
+            <p className="mt-0.5 text-content-primary">{teal}</p>
+          </div>
+          <div>
+            <p className="text-warning">Review</p>
+            <p className="mt-0.5 text-content-primary">{yellow}</p>
+          </div>
+          <div>
+            <p className="text-[#ff0066]">Must review</p>
+            <p className="mt-0.5 text-content-primary">{red}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function getSeverityBucket(finding: SurfaceAnalysisResult["findings"][number]) {
   if (finding.severity === "critical" || finding.severity === "high") return "must_review";
   if (finding.severity === "medium") return "review";
@@ -163,10 +233,14 @@ export default function RepositoriesContent({
   user,
   data,
   analysisMap,
+  availableRepositories = data.repositories,
+  selectedContextRepository = null,
 }: {
   user: RepositoryUser;
   data: AuthenticatedGitHubData;
   analysisMap: Record<string, SurfaceAnalysisResult | null>;
+  availableRepositories?: AuthenticatedGitHubData["repositories"];
+  selectedContextRepository?: AuthenticatedGitHubData["repositories"][number] | null;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RepositoryFilter>("all");
@@ -249,29 +323,29 @@ export default function RepositoriesContent({
   };
 
   return (
-    <AppShell user={user}>
+    <AppShell user={user} repositories={availableRepositories} selectedRepository={selectedContextRepository}>
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
         <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card sm:p-8">
           <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
-            <div className="max-w-2xl">
+            <div className="max-w-3xl">
               <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Repositories</p>
               <h1 className="mt-3 text-h2 font-semibold text-content-primary">Your connected codebases</h1>
               <p className="mt-2 text-body text-content-secondary">Your connected codebases and their current review surface.</p>
             </div>
             <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-              <div className="flex w-full items-center overflow-hidden rounded-[4px] border border-border bg-bg-secondary text-small text-content-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.02)]">
+              <div className="relative z-20 flex w-full items-center rounded-[4px] border border-border bg-bg-secondary text-caption text-content-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.02)] sm:w-1/2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-content-muted" />
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search repositories"
-                    className="h-[46px] w-full border-0 bg-transparent pl-9 pr-3 text-small text-content-primary placeholder:text-content-muted focus:outline-none"
+                    className="h-9 w-full border-0 bg-transparent pl-8 pr-2.5 text-caption text-content-primary placeholder:text-content-muted focus:outline-none"
                     aria-label="Search repositories by name, owner, or description"
                   />
                 </div>
-                <div className="flex h-[46px] items-center border-l border-border bg-transparent pl-2 pr-2 text-content-muted">
-                  <Filter size={14} className="mr-2" />
+                <div className="flex h-9 items-center border-l border-border bg-transparent pl-1.5 pr-1.5 text-content-muted">
+                  <Filter size={13} className="mr-1.5" />
                   <FilterSelect
                     value={filter}
                     label="Filter repositories"
@@ -283,12 +357,12 @@ export default function RepositoriesContent({
                       { value: "no_open_prs", label: "No open PRs" },
                       { value: "recently_analyzed", label: "Recently analyzed" },
                     ]}
-                    className="min-w-[170px] border-0 bg-transparent px-0 py-0 shadow-none hover:bg-transparent focus:border-0 rounded-none"
+                    className="min-w-[112px] rounded-none border-0 bg-transparent px-0 py-0 text-caption shadow-none hover:bg-transparent focus:border-0"
                   />
                 </div>
               </div>
 
-              <div className="flex h-[46px] shrink-0 overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-1" title="Choose repository view">
+              <div className="flex h-9 shrink-0 overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-0.5" title="Choose repository view">
                 {([
                   { value: "list", label: "List", icon: <ListIcon className="h-4 w-4" /> },
                   { value: "grid", label: "Grid", icon: <GridIcon className="h-4 w-4" /> },
@@ -297,14 +371,14 @@ export default function RepositoriesContent({
                     key={option.value}
                     type="button"
                     onClick={() => setView(option.value)}
-                    className={`flex h-full items-center justify-center gap-2 rounded-[4px] px-3 transition-colors ${
+                    className={`flex h-full items-center justify-center gap-1.5 rounded-[4px] px-2 transition-colors ${
                       view === option.value ? "bg-bg-elevated text-content-primary shadow-sm" : "text-content-muted hover:text-content-primary"
                     }`}
                     aria-pressed={view === option.value}
                     title={option.label}
                   >
                     {option.icon}
-                    <span className="text-small">{option.label}</span>
+                    <span className="text-caption">{option.label}</span>
                   </button>
                 ))}
               </div>
@@ -354,47 +428,44 @@ export default function RepositoriesContent({
                     onClick={() => setSelectedRepository(repository)}
                     className={`group w-full text-left transition-all duration-150 hover:border-teal/30 hover:bg-bg-secondary/40 ${
                       isListView
-                        ? `flex items-center gap-4 rounded-[4px] border border-border bg-bg-elevated px-4 py-3 ${isSelected ? "border-teal/40 bg-bg-secondary" : ""}`
+                        ? `grid grid-cols-1 gap-3 rounded-[4px] border border-border bg-bg-elevated px-4 py-3.5 md:grid-cols-[minmax(220px,1.25fr)_auto_minmax(180px,0.9fr)_auto] md:items-center md:gap-4 ${isSelected ? "border-teal/40 bg-bg-secondary" : ""}`
                         : `flex aspect-square flex-col rounded-[4px] border p-5 ${isSelected ? "border-teal/40 bg-bg-secondary" : "border-border bg-bg-elevated"}`
                     }`}
                     aria-label={`Open repository details for ${repository.fullName}`}
                   >
                     {isListView ? (
                       <>
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-border bg-bg-secondary text-[0.7rem] font-semibold text-content-primary">
-                          {repository.name.slice(0, 2).toUpperCase()}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[0.62rem] uppercase tracking-[0.16em] text-content-muted">{repository.owner}</span>
-                            <span className="text-content-muted">/</span>
-                            <span className="text-small font-medium text-content-primary">{repository.name}</span>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-border bg-bg-secondary text-[0.7rem] font-semibold text-content-primary">
+                            {repository.name.slice(0, 2).toUpperCase()}
                           </div>
-                          <p className="mt-1 line-clamp-1 text-small text-content-secondary">
-                            {repository.description || "No description provided by GitHub."}
-                          </p>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[0.62rem] uppercase tracking-[0.16em] text-content-muted">{repository.owner}</span>
+                              <span className="text-content-muted">/</span>
+                              <span className="text-small font-medium text-content-primary">{repository.name}</span>
+                              <span className="rounded-[3px] border border-border px-1.5 py-0.5 text-[0.55rem] uppercase tracking-[0.12em] text-content-muted">{repository.isPrivate ? "Private" : "Public"}</span>
+                            </div>
+                            <p className="mt-1 line-clamp-1 text-small text-content-secondary">
+                              {repository.description || "No description provided by GitHub."}
+                            </p>
+                          </div>
                         </div>
 
-                        <div className="hidden min-w-[120px] items-center gap-2 text-small text-content-primary lg:flex">
-                          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-red-400" />
-                          <span>{attention.must_review}</span>
-                          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-orange-400" />
-                          <span>{attention.review}</span>
-                          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-amber-300" />
-                          <span>{attention.skim}</span>
+                        <div className="flex items-center gap-3 text-small text-content-primary md:min-w-[126px]">
+                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-[#ff0066]" />{attention.must_review}</span>
+                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-orange-400" />{attention.review}</span>
+                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-amber-300" />{attention.skim}</span>
                         </div>
 
-                        <div className="hidden min-w-[110px] text-right text-small text-content-primary md:block">
-                          <div>{openPullRequests.length} PRs</div>
+                        <AttentionRatioBar attention={attention} className="w-full max-w-[260px] md:w-[220px]" />
+
+                        <div className="flex items-center justify-between gap-3 text-small md:min-w-[110px] md:justify-end md:text-right">
+                          <div><span className="text-content-primary">{openPullRequests.length} PRs</span>
                           <div className="text-content-muted">{analysisState}</div>
-                        </div>
-
-                        <div className="ml-auto flex items-center gap-2 shrink-0 text-content-muted">
-                          <span className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1 text-[0.62rem] font-medium uppercase tracking-[0.14em] text-content-primary">
-                            {signalLabel}
-                          </span>
-                          <ArrowUpRight size={15} />
+                          </div>
+                          <span className="rounded-[4px] border border-border bg-bg-secondary px-2 py-1 text-[0.58rem] font-medium uppercase tracking-[0.12em] text-content-primary">{signalLabel}</span>
+                          <ArrowUpRight size={15} className="shrink-0 text-content-muted" />
                         </div>
                       </>
                     ) : (
@@ -430,6 +501,7 @@ export default function RepositoriesContent({
                           <p className="line-clamp-4 min-h-[4.5rem] text-small leading-6 text-content-secondary">
                             {repository.description || "No description provided by GitHub."}
                           </p>
+                          <AttentionRatioBar attention={attention} />
                           {contributorStack(repository, openPullRequests.length)}
                         </div>
 
@@ -438,18 +510,6 @@ export default function RepositoriesContent({
                             <p className="text-[0.62rem] uppercase tracking-[0.16em] text-content-muted">Activity</p>
                             <p className="mt-2 text-small text-content-primary">{openPullRequests.length} PRs</p>
                             <p className="mt-1 text-small text-content-muted">Updated {formatRelativeAge(lastUpdated, asOfMs)}</p>
-                          </div>
-
-                          <div>
-                            <p className="text-[0.62rem] uppercase tracking-[0.16em] text-content-muted">Attention</p>
-                            <div className="mt-2 flex items-center gap-2 text-small text-content-primary">
-                              <span className="inline-flex h-2.5 w-2.5 rounded-full bg-red-400" />
-                              <span>{attention.must_review}</span>
-                              <span className="inline-flex h-2.5 w-2.5 rounded-full bg-orange-400" />
-                              <span>{attention.review}</span>
-                              <span className="inline-flex h-2.5 w-2.5 rounded-full bg-amber-300" />
-                              <span>{attention.skim}</span>
-                            </div>
                           </div>
 
                           <div>
@@ -561,7 +621,7 @@ export default function RepositoriesContent({
 
 function StatPill({ label, value, accent }: { label: string; value: string; accent: "red" | "orange" | "amber" }) {
   const palette = {
-    red: "border-red-500/30 bg-red-500/10 text-red-200",
+    red: "border-[#ff0066]/30 bg-[#ff0066]/10 text-[#ff0066]",
     orange: "border-orange-500/30 bg-orange-500/10 text-orange-200",
     amber: "border-amber-500/30 bg-amber-500/10 text-amber-200",
   } as const;

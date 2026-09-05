@@ -4,12 +4,13 @@ import type { ComponentType } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/layout/AppShell";
+import TimeAwareGreeting from "@/components/dashboard/TimeAwareGreeting";
 import RepositoryCard from "@/components/ui/RepositoryCard";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
 import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
 import { buildReportHref } from "@/lib/github/report-href";
-import { ChevronLeft, ChevronRight, ExternalLink, FileDiff, FolderGit2, GitPullRequest } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, GitPullRequest } from "lucide-react";
 
 function getMetadataValue(metadata: Record<string, unknown> | null | undefined, keys: string[]) {
   if (!metadata) {
@@ -88,21 +89,27 @@ const HighRiskPrsIcon = ({ className = "" }: { className?: string }) => (
   </svg>
 );
 
-function StatCard({ icon: Icon, label, value, detail }: { icon: ComponentType<{ className?: string }>; label: string; value: string; detail?: string }) {
-  const iconColor = "text-teal";
+const AssetIcon = ({ src, className = "" }: { src: string; className?: string }) => (
+  <img src={src} alt="" aria-hidden="true" className={className} />
+);
+
+function StatCard({ icon: Icon, label, value, detail, tone = "teal" }: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: "teal" | "danger";
+}) {
+  const accent = tone === "danger" ? "text-[#FF4D83]" : "text-teal";
 
   return (
-    <div className="rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
-      <div className="flex items-center gap-4">
-        <div className={`flex h-12 w-12 items-center justify-center rounded-[4px] bg-bg-hover ${iconColor}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-        <div>
-          <p className="text-caption text-content-muted">{label}</p>
-          <p className="mt-1 text-h3 font-semibold text-content-primary">{value}</p>
-        </div>
+    <div className="relative flex min-h-[148px] flex-col rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
+      <div className="absolute right-5 top-5 flex h-12 w-12 items-center justify-center">
+        <Icon className={`h-7 w-7 ${accent}`} />
       </div>
-      {detail ? <p className="mt-4 text-small text-content-muted">{detail}</p> : null}
+      <p className="pr-14 text-small font-medium text-content-secondary">{label}</p>
+      <p className="mt-4 text-[2rem] font-semibold leading-none text-content-primary">{value}</p>
+      {detail ? <p className="mt-auto pt-4 text-small text-content-muted">{detail}</p> : null}
     </div>
   );
 }
@@ -230,11 +237,15 @@ function AttentionPriorityColumn({
 export default function DashboardContent({
   user,
   data,
+  availableRepositories = data.repositories,
+  selectedRepository = null,
   analyses = {},
   lifecycles = {},
 }: {
   user: AuthenticatedUser;
   data: AuthenticatedGitHubData;
+  availableRepositories?: AuthenticatedGitHubData["repositories"];
+  selectedRepository?: AuthenticatedGitHubData["repositories"][number] | null;
   analyses?: Record<string, SurfaceAnalysisResult | null>;
   lifecycles?: Record<string, string>;
 }) {
@@ -267,9 +278,24 @@ export default function DashboardContent({
     });
 
   const latestAnalyzed = analyzedEntries[0] ?? null;
-  const analyzedCount = analyzedEntries.filter(({ analysis }) => analysis !== null).length;
-  const pendingCount = Math.max(data.pullRequests.length - analyzedCount, 0);
   const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
+  const analyzedPullRequests = data.pullRequests.filter((item) => analyses[`${item.repositoryFullName}#${item.number}`] !== null && analyses[`${item.repositoryFullName}#${item.number}`] !== undefined);
+  const highRiskPullRequests = analyzedPullRequests.filter((item) => {
+    const analysis = analyses[`${item.repositoryFullName}#${item.number}`];
+    return analysis?.findings.some((finding) => finding.severity === "critical" || finding.severity === "high");
+  }).length;
+  const dashboardMetrics = analyzedPullRequests.reduce(
+    (totals, item) => {
+      const metrics = analyses[`${item.repositoryFullName}#${item.number}`]?.metrics;
+      return {
+        totalChangedLines: totals.totalChangedLines + (metrics?.totalChangedLines ?? 0),
+        linesToReview: totals.linesToReview + (metrics?.linesToReview ?? 0),
+        estimatedReviewTimeSavedMinutes: totals.estimatedReviewTimeSavedMinutes + (metrics?.estimatedReviewTimeSavedMinutes ?? 0),
+      };
+    },
+    { totalChangedLines: 0, linesToReview: 0, estimatedReviewTimeSavedMinutes: 0 },
+  );
+  const savedHours = (dashboardMetrics.estimatedReviewTimeSavedMinutes / 60).toFixed(1);
 
   const attentionItems = data.pullRequests.map((item) => {
     const key = `${item.repositoryFullName}#${item.number}`;
@@ -334,16 +360,19 @@ export default function DashboardContent({
           ? { displayName, username, email: user.email ?? null, avatarUrl }
           : { displayName, username, email: user.email ?? null, avatarUrl: null }
       }
+      repositories={availableRepositories}
+      selectedRepository={selectedRepository}
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-[6px] py-[14px] sm:px-[14px] lg:px-[22px]">
         <div className="space-y-2">
           <h1 className="flex items-center gap-2 text-h2 font-semibold text-content-primary">
-            <span>Hey, {displayName}</span>
-            <img src="/waving-hand.svg" alt="Waving hand" className="h-7 w-7 shrink-0" />
+            <TimeAwareGreeting name={displayName} />
           </h1>
           <p className="text-body text-content-muted">
             {data.github.available
-              ? `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
+              ? selectedRepository
+                ? `${data.pullRequests.length} pull requests in ${selectedRepository.name} from GitHub.`
+                : `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
               : data.github.reason === "github_error"
                 ? "GitHub data could not be loaded right now."
                 : "Connect GitHub to see your repositories and pull requests."}
@@ -351,19 +380,30 @@ export default function DashboardContent({
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={FileDiff} label="Open PRs" value={`${data.pullRequests.filter((item) => item.state === "open").length}`} />
-          <StatCard icon={FolderGit2} label="Repositories" value={`${data.repositories.length}`} />
+          <StatCard
+            icon={({ className }) => <AssetIcon src="/repo-git-svgrepo-com.svg" className={className} />}
+            label="PRs Analyzed"
+            value={`${analyzedPullRequests.length}`}
+            detail={analyzedPullRequests.length > 0 ? `${data.pullRequests.length} visible pull requests` : "No Surface analysis has run yet."}
+          />
           <StatCard
             icon={HighRiskPrsIcon}
-            label="Analyzed PRs"
-            value={`${analyzedCount}`}
-            detail={analyzedCount > 0 ? `${needsAttention} need human attention` : "No Surface analysis has run yet."}
+            label="High Risk PRs"
+            value={`${highRiskPullRequests}`}
+            detail={highRiskPullRequests > 0 ? `${needsAttention} PRs need human attention` : "No high-risk findings recorded."}
+            tone="danger"
           />
           <StatCard
             icon={ReviewTimeSavedIcon}
-            label="Pending analysis"
-            value={`${pendingCount}`}
-            detail={pendingCount > 0 ? "GitHub PRs waiting for Surface." : "Every visible PR has been analyzed."}
+            label="Review Time Saved"
+            value={`${savedHours} hrs`}
+            detail="Estimated from compressed change lines"
+          />
+          <StatCard
+            icon={({ className }) => <AssetIcon src="/indent-svgrepo-com.svg" className={className} />}
+            label="Lines to Review"
+            value={`${dashboardMetrics.linesToReview}`}
+            detail={`out of ${dashboardMetrics.totalChangedLines} changed`}
           />
         </div>
 

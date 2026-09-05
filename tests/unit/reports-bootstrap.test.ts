@@ -37,6 +37,7 @@ vi.mock("@/lib/analysis/pipeline", () => ({
 vi.mock("@/lib/analysis/analysis-jobs-repository", () => ({
   getAnalysisJobByIdempotencyKey: vi.fn(),
 }));
+vi.mock("@/lib/billing/entitlements", () => ({ claimMonitoredPullRequest: vi.fn().mockResolvedValue({ ok: true, reason: null }) }));
 
 const mockedGithubJson = vi.mocked(githubJson);
 const mockedCurrentGitHubUser = vi.mocked(getCurrentGitHubUser);

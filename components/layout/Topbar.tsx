@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import GlobalSearch from "@/components/search/GlobalSearch";
 import { createClient } from "@/lib/supabase/client";
+import RepositoryContextSwitcher from "@/components/layout/RepositoryContextSwitcher";
+import type { SurfaceRepository } from "@/lib/github/types";
 
 type TopbarUser = {
   displayName: string;
@@ -15,7 +17,15 @@ type TopbarUser = {
   avatarUrl?: string | null;
 };
 
-export default function Topbar({ user }: { user?: TopbarUser | null }) {
+export default function Topbar({
+  user,
+  repositories = [],
+  selectedRepository = null,
+}: {
+  user?: TopbarUser | null;
+  repositories?: SurfaceRepository[];
+  selectedRepository?: SurfaceRepository | null;
+}) {
   const router = useRouter();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -63,7 +73,8 @@ export default function Topbar({ user }: { user?: TopbarUser | null }) {
   }, [accountMenuOpen, closeAccountMenu]);
 
   return (
-    <header className="flex h-16 flex-shrink-0 items-center justify-end border-b border-border bg-bg-primary px-6">
+    <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-border bg-bg-primary px-6">
+      <RepositoryContextSwitcher repositories={repositories} selectedRepository={selectedRepository} />
       <div className="flex items-center gap-2">
         <GlobalSearch />
 

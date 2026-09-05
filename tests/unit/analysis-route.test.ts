@@ -12,6 +12,7 @@ vi.mock("@/lib/github/service", () => ({
   },
 }));
 vi.mock("@/lib/analysis/pipeline", () => ({ analyzePullRequestIntelligence: vi.fn() }));
+vi.mock("@/lib/billing/entitlements", () => ({ claimMonitoredPullRequest: vi.fn().mockResolvedValue({ ok: true, reason: null }) }));
 
 const mockedIntegration = vi.mocked(getAuthenticatedGitHubIntegration);
 const mockedPipeline = vi.mocked(analyzePullRequestIntelligence);

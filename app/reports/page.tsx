@@ -6,7 +6,8 @@ import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
 import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
-import { bootstrapRecentSurfacePullRequests, resolveSurfaceRepository, selectRecentSurfacePullRequests } from "@/lib/reports/bootstrap";
+import { bootstrapRecentSurfacePullRequests, resolveSurfaceRepository } from "@/lib/reports/bootstrap";
+import { resolveRepositoryContext } from "@/lib/repositories/context";
 
 type Decision = "must_review" | "review" | "skim" | "ignore";
 
@@ -32,12 +33,22 @@ function normalizeLifecycleStatus(
   }
 }
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ repository?: string | string[] }>;
+}) {
   const { user } = await getCurrentUser();
   if (!user) redirect("/login");
 
   const githubResult = await getAuthenticatedGitHubData();
-  let pullRequests = githubResult.ok ? githubResult.data.pullRequests : [];
+  const requestedRepository = (await searchParams)?.repository;
+  const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
+  const context = await resolveRepositoryContext(
+    githubResult.ok ? githubResult.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
+    requestedRepositoryValue,
+  );
+  let pullRequests = context.data.pullRequests;
 
   const integrationResult = await getAuthenticatedGitHubIntegration();
   if (integrationResult.ok) {
@@ -45,10 +56,6 @@ export default async function ReportsPage() {
     if (surfaceRepository) {
       try {
         await bootstrapRecentSurfacePullRequests(integrationResult.integration, surfaceRepository, 3);
-        const recentSurfacePullRequests = await selectRecentSurfacePullRequests(integrationResult.integration, surfaceRepository, 3);
-        if (recentSurfacePullRequests.length > 0) {
-          pullRequests = recentSurfacePullRequests;
-        }
       } catch (error) {
         console.warn("Surface reports bootstrap failed", {
           userId: integrationResult.integration.userId,
@@ -93,8 +100,12 @@ export default async function ReportsPage() {
   );
 
   return (
-    <AppShell user={{ displayName: user.displayName, username: user.username, email: user.email, avatarUrl: user.avatarUrl }}>
-      {!githubResult.ok || !githubResult.data.github.available ? (
+    <AppShell
+      user={{ displayName: user.displayName, username: user.username, email: user.email, avatarUrl: user.avatarUrl }}
+      repositories={githubResult.ok ? githubResult.data.repositories : []}
+      selectedRepository={context.selectedRepository}
+    >
+      {!githubResult.ok || !context.data.github.available ? (
         <section className="mx-auto max-w-[1400px] px-8 py-16">
           <h1 className="text-h3 font-semibold text-content-primary">We couldn&apos;t refresh your attention surface.</h1>
           <p className="mt-2 text-body text-content-secondary">Reconnect GitHub, then refresh your reports.</p>

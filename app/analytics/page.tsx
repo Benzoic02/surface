@@ -4,8 +4,13 @@ import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 import { aggregateAnalyticsData, decisionFor } from "@/lib/analytics/dashboard";
+import { resolveRepositoryContext } from "@/lib/repositories/context";
 
-export default async function AnalyticsPage() {
+export default async function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ repository?: string | string[] }>;
+}) {
   const { user } = await getCurrentUser();
 
   if (!user) {
@@ -13,7 +18,13 @@ export default async function AnalyticsPage() {
   }
 
   const githubResult = await getAuthenticatedGitHubData();
-  const pullRequests = githubResult.ok ? githubResult.data.pullRequests : [];
+  const requestedRepository = (await searchParams)?.repository;
+  const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
+  const context = await resolveRepositoryContext(
+    githubResult.ok ? githubResult.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
+    requestedRepositoryValue,
+  );
+  const pullRequests = context.data.pullRequests;
   const records = await Promise.all(
     pullRequests.map(async (pullRequest) => {
       const analysis = await getLatestAnalysisForPullRequest({
@@ -57,6 +68,8 @@ export default async function AnalyticsPage() {
         })),
         summary,
       }}
+      repositories={githubResult.ok ? githubResult.data.repositories : []}
+      selectedRepository={context.selectedRepository}
     />
   );
 }

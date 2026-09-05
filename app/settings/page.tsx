@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import SettingsContent from "@/components/settings/SettingsContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { getBillingSnapshot } from "@/lib/billing/entitlements";
 
 export default async function SettingsPage() {
   const { user } = await getCurrentUser();
@@ -9,6 +10,8 @@ export default async function SettingsPage() {
   if (!user) {
     redirect("/login");
   }
+
+  const billing = await getBillingSnapshot(user.id);
 
   return (
     <AppShell
@@ -19,7 +22,7 @@ export default async function SettingsPage() {
         avatarUrl: user.avatarUrl,
       }}
     >
-      <SettingsContent user={user} />
+      <SettingsContent user={user} billing={billing} />
     </AppShell>
   );
 }

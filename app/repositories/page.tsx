@@ -3,8 +3,13 @@ import RepositoriesContent from "@/components/repositories/RepositoriesContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
+import { resolveRepositoryContext } from "@/lib/repositories/context";
 
-export default async function RepositoriesPage() {
+export default async function RepositoriesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ repository?: string | string[] }>;
+}) {
   const { user } = await getCurrentUser();
 
   if (!user) {
@@ -12,7 +17,14 @@ export default async function RepositoriesPage() {
   }
 
   const result = await getAuthenticatedGitHubData();
-  const pullRequests = result.ok ? result.data.pullRequests : [];
+  const requestedRepository = (await searchParams)?.repository;
+  const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
+  const context = await resolveRepositoryContext(
+    result.ok ? result.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
+    requestedRepositoryValue,
+  );
+  const pageData = result.ok ? result.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } };
+  const pullRequests = pageData.pullRequests;
 
   const analysisMap = Object.fromEntries(
     await Promise.all(
@@ -33,8 +45,10 @@ export default async function RepositoriesPage() {
 
   return (
     <RepositoriesContent
-      data={result.ok ? result.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } }}
+      data={pageData}
       analysisMap={analysisMap}
+      availableRepositories={result.ok ? result.data.repositories : []}
+      selectedContextRepository={context.selectedRepository}
       user={{
         displayName: user.displayName,
         username: user.username,

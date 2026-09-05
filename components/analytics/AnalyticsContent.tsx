@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import AppShell from "@/components/layout/AppShell";
 import { aggregateAnalyticsData, type DecisionLevel } from "@/lib/analytics/dashboard";
+import type { SurfaceRepository } from "@/lib/github/types";
 
 export type AnalyticsUser = {
   displayName: string;
@@ -142,7 +143,17 @@ function BarRow({ label, value, total }: { label: string; value: number; total: 
   );
 }
 
-export default function AnalyticsContent({ user, data }: { user: AnalyticsUser; data: AnalyticsPageData }) {
+export default function AnalyticsContent({
+  user,
+  data,
+  repositories = [],
+  selectedRepository = null,
+}: {
+  user: AnalyticsUser;
+  data: AnalyticsPageData;
+  repositories?: SurfaceRepository[];
+  selectedRepository?: SurfaceRepository | null;
+}) {
   const [range, setRange] = useState("30d");
 
   const visibleRecords = useMemo(() => data.records, [data.records]);
@@ -181,7 +192,7 @@ export default function AnalyticsContent({ user, data }: { user: AnalyticsUser; 
   }).slice(0, 5);
 
   return (
-    <AppShell user={user}>
+    <AppShell user={user} repositories={repositories} selectedRepository={selectedRepository}>
       <div className="mx-auto max-w-[1500px] px-2 py-6 sm:px-4">
         <header className="flex flex-col gap-5 pb-8 lg:flex-row lg:items-end lg:justify-between">
           <div>
