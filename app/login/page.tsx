@@ -7,7 +7,6 @@ import { GitHubConnecting } from "@/components/auth/GithubConnecting";
 import { GitHubConnect } from "@/components/auth/GithubConnect";
 import { GitHubError } from "@/components/auth/GithubError";
 import { GitHubReady } from "@/components/auth/GitHubReady";
-import { RepositorySelector } from "@/components/auth/RepositorySelector";
 import { createClient } from "@/lib/supabase/client";
 import { normalizeAppOrigin } from "@/lib/url/origin";
 
@@ -15,7 +14,6 @@ const STATES = {
   login: "login",
   connecting: "connecting",
   connect: "connect",
-  repositorySelector: "repositorySelector",
   ready: "ready",
   error: "error",
 } as const;
@@ -25,7 +23,6 @@ type AuthState = (typeof STATES)[keyof typeof STATES];
 export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
-  const [selectedRepos, setSelectedRepos] = useState<string[]>(["api-server"]);
 
   useEffect(() => {
     let isMounted = true;
@@ -74,39 +71,24 @@ export default function LoginPage() {
     }
   }, []);
 
+  const handleGitHubAppInstall = useCallback(() => {
+    window.location.assign("/api/github/install");
+  }, []);
+
   const visibleContent = useMemo(() => {
     switch (authState) {
       case STATES.connecting:
         return (
           <GitHubConnecting
-            onNext={() => setAuthState(STATES.connect)}
+            onNext={handleGitHubAppInstall}
             onCancel={() => setAuthState(STATES.login)}
           />
         );
       case STATES.connect:
         return (
           <GitHubConnect
-            onConnect={() => setAuthState(STATES.repositorySelector)}
+            onConnect={handleGitHubAppInstall}
             onContinueWithout={() => setAuthState(STATES.ready)}
-          />
-        );
-      case STATES.repositorySelector:
-        return (
-          <RepositorySelector
-            selected={selectedRepos}
-            onToggle={(repoName) => {
-              setSelectedRepos((current) =>
-                current.includes(repoName)
-                  ? current.filter((item) => item !== repoName)
-                  : [...current, repoName],
-              );
-            }}
-            onSelectAll={() => {
-              setSelectedRepos((current) =>
-                current.length === 3 ? [] : ["api-server", "web-frontend", "mobile-app"],
-              );
-            }}
-            onContinue={() => setAuthState(STATES.ready)}
           />
         );
       case STATES.ready:
@@ -121,7 +103,7 @@ export default function LoginPage() {
       default:
         return <LoginScreen onContinue={handleGitHubLogin} />;
     }
-  }, [authState, handleGitHubLogin, router, selectedRepos]);
+  }, [authState, handleGitHubAppInstall, handleGitHubLogin, router]);
 
   return (
     <main className="login-grid-background grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">

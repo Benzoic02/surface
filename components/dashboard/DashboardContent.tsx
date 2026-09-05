@@ -4,12 +4,13 @@ import type { ComponentType } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/layout/AppShell";
+import TimeAwareGreeting from "@/components/dashboard/TimeAwareGreeting";
 import RepositoryCard from "@/components/ui/RepositoryCard";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
 import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
 import { buildReportHref } from "@/lib/github/report-href";
-import { ChevronLeft, ChevronRight, ExternalLink, FileDiff, FolderGit2, GitPullRequest } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, GitPullRequest } from "lucide-react";
 
 function getMetadataValue(metadata: Record<string, unknown> | null | undefined, keys: string[]) {
   if (!metadata) {
@@ -88,21 +89,27 @@ const HighRiskPrsIcon = ({ className = "" }: { className?: string }) => (
   </svg>
 );
 
-function StatCard({ icon: Icon, label, value, detail }: { icon: ComponentType<{ className?: string }>; label: string; value: string; detail?: string }) {
-  const iconColor = "text-teal";
+const AssetIcon = ({ src, className = "" }: { src: string; className?: string }) => (
+  <img src={src} alt="" aria-hidden="true" className={className} />
+);
+
+function StatCard({ icon: Icon, label, value, detail, tone = "teal" }: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: "teal" | "danger";
+}) {
+  const accent = tone === "danger" ? "text-[#FF4D83]" : "text-teal";
 
   return (
-    <div className="rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
-      <div className="flex items-center gap-4">
-        <div className={`flex h-12 w-12 items-center justify-center rounded-[4px] bg-bg-hover ${iconColor}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-        <div>
-          <p className="text-caption text-content-muted">{label}</p>
-          <p className="mt-1 text-h3 font-semibold text-content-primary">{value}</p>
-        </div>
+    <div className="relative flex min-h-[148px] flex-col rounded-[4px] border border-border bg-bg-elevated p-5 shadow-card">
+      <div className="absolute right-5 top-5 flex h-12 w-12 items-center justify-center">
+        <Icon className={`h-7 w-7 ${accent}`} />
       </div>
-      {detail ? <p className="mt-4 text-small text-content-muted">{detail}</p> : null}
+      <p className="pr-14 text-small font-medium text-content-secondary">{label}</p>
+      <p className="mt-4 text-[2rem] font-semibold leading-none text-content-primary">{value}</p>
+      {detail ? <p className="mt-auto pt-4 text-small text-content-muted">{detail}</p> : null}
     </div>
   );
 }
@@ -142,55 +149,21 @@ function buildWhyTheseNarrative(
   analysis: SurfaceAnalysisResult | null | undefined,
 ) {
   if (analysis && analysis.findings.length > 0) {
-    const categories = new Set(analysis.findings.map((finding) => finding.category));
+    const topDrivers = [...analysis.findings]
+      .sort((left, right) => Number(right.confidence ?? 0) - Number(left.confidence ?? 0))
+      .slice(0, 3)
+      .map((finding) => `${finding.filePath} — ${finding.title}`);
 
-    if (categories.has("security")) {
-      return "Surface emphasized the security boundary because the highest-risk findings sit on trust, auth, or access control surfaces that require a human review before merge.";
-    }
-
-    if (categories.has("correctness")) {
-      return "Surface emphasized the correctness boundary because the reviewed changes alter execution paths or validation logic that can change behavior without obvious syntax issues.";
-    }
-
-    if (categories.has("performance")) {
-      return "Surface emphasized the performance boundary because the change affects throughput or scaling behavior in paths that can degrade user-facing responsiveness.";
-    }
-
-    if (categories.has("data_integrity")) {
-      return "Surface emphasized data integrity because the modified path can affect persisted state or transformation rules that are difficult to reverse once deployed.";
-    }
-
-    return `Surface focused on ${analysis.findings.length} findings that map to the most impactful files in this change set, prioritizing review effort on the paths with the clearest operational risk.`;
+    return topDrivers.length > 0
+      ? `Top drivers: ${topDrivers.join(" · ")}`
+      : "Surface has detected review-worthy changes in this pull request.";
   }
 
   if (!item) {
-    return "Surface is still waiting for a fresh analysis run to rank the highest-risk files in this pull request.";
+    return "No Surface assessment has been generated for this pull request yet.";
   }
 
-  const title = item.title.toLowerCase();
-  const repo = item.repositoryFullName.toLowerCase();
-
-  if (title.includes("webhook") || title.includes("payment") || title.includes("billing") || repo.includes("payment")) {
-    return "These stand out because the payment and webhook path is where a retry bug or auth slip can duplicate work, stall processing, or create a costly failure users cannot recover from quickly.";
-  }
-
-  if (title.includes("auth") || title.includes("token") || title.includes("session") || title.includes("permission")) {
-    return "These stand out because the auth boundary is the highest-trust layer in the app, and a small token or session change can widen access unexpectedly.";
-  }
-
-  if (title.includes("api") || title.includes("endpoint") || title.includes("schema") || title.includes("database")) {
-    return "These stand out because the API boundary is where a small contract or schema change can cascade across services and break clients in ways that are hard to trace.";
-  }
-
-  if (title.includes("deploy") || title.includes("config") || title.includes("ci") || title.includes("infra")) {
-    return "These stand out because deployment and config changes can alter release behavior across the whole system without obvious local symptoms.";
-  }
-
-  if (title.includes("test") || title.includes("docs") || title.includes("lint") || title.includes("format")) {
-    return "These stand out because even small validation and cleanup changes can hide regressions or accidental scope creep if the review is rushed.";
-  }
-
-  return `These stand out because ${item.repositoryFullName} is carrying the highest-impact path in this change set, where a small decision can ripple into user-facing behavior and operational safety.`;
+  return `No findings are present in the current Surface analysis for ${item.repositoryFullName}#${item.number}.`;
 }
 
 function AttentionPriorityColumn({
@@ -264,11 +237,17 @@ function AttentionPriorityColumn({
 export default function DashboardContent({
   user,
   data,
+  availableRepositories = data.repositories,
+  selectedRepository = null,
   analyses = {},
+  lifecycles = {},
 }: {
   user: AuthenticatedUser;
   data: AuthenticatedGitHubData;
+  availableRepositories?: AuthenticatedGitHubData["repositories"];
+  selectedRepository?: AuthenticatedGitHubData["repositories"][number] | null;
   analyses?: Record<string, SurfaceAnalysisResult | null>;
+  lifecycles?: Record<string, string>;
 }) {
   const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
@@ -288,15 +267,35 @@ export default function DashboardContent({
     .map((item) => {
       const key = `${item.repositoryFullName}#${item.number}`;
       const analysis = analyses[key] ?? null;
-      return { item, analysis };
+      const lifecycleStatus = lifecycles[key] ?? (analysis ? "completed" : "not_analyzed");
+      return { item, analysis, lifecycleStatus };
     })
-    .filter((entry) => entry.analysis !== null)
-    .sort((a, b) => new Date(b.analysis!.analyzedAt).getTime() - new Date(a.analysis!.analyzedAt).getTime());
+    .filter(({ analysis, lifecycleStatus }) => analysis !== null || lifecycleStatus === "queued" || lifecycleStatus === "running" || lifecycleStatus === "failed" || lifecycleStatus === "stale")
+    .sort((a, b) => {
+      const leftTime = a.analysis?.analyzedAt ? new Date(a.analysis.analyzedAt).getTime() : Date.now();
+      const rightTime = b.analysis?.analyzedAt ? new Date(b.analysis.analyzedAt).getTime() : Date.now();
+      return rightTime - leftTime;
+    });
 
   const latestAnalyzed = analyzedEntries[0] ?? null;
-  const analyzedCount = analyzedEntries.length;
-  const pendingCount = Math.max(data.pullRequests.length - analyzedCount, 0);
   const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
+  const analyzedPullRequests = data.pullRequests.filter((item) => analyses[`${item.repositoryFullName}#${item.number}`] !== null && analyses[`${item.repositoryFullName}#${item.number}`] !== undefined);
+  const highRiskPullRequests = analyzedPullRequests.filter((item) => {
+    const analysis = analyses[`${item.repositoryFullName}#${item.number}`];
+    return analysis?.findings.some((finding) => finding.severity === "critical" || finding.severity === "high");
+  }).length;
+  const dashboardMetrics = analyzedPullRequests.reduce(
+    (totals, item) => {
+      const metrics = analyses[`${item.repositoryFullName}#${item.number}`]?.metrics;
+      return {
+        totalChangedLines: totals.totalChangedLines + (metrics?.totalChangedLines ?? 0),
+        linesToReview: totals.linesToReview + (metrics?.linesToReview ?? 0),
+        estimatedReviewTimeSavedMinutes: totals.estimatedReviewTimeSavedMinutes + (metrics?.estimatedReviewTimeSavedMinutes ?? 0),
+      };
+    },
+    { totalChangedLines: 0, linesToReview: 0, estimatedReviewTimeSavedMinutes: 0 },
+  );
+  const savedHours = (dashboardMetrics.estimatedReviewTimeSavedMinutes / 60).toFixed(1);
 
   const attentionItems = data.pullRequests.map((item) => {
     const key = `${item.repositoryFullName}#${item.number}`;
@@ -361,16 +360,19 @@ export default function DashboardContent({
           ? { displayName, username, email: user.email ?? null, avatarUrl }
           : { displayName, username, email: user.email ?? null, avatarUrl: null }
       }
+      repositories={availableRepositories}
+      selectedRepository={selectedRepository}
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-[6px] py-[14px] sm:px-[14px] lg:px-[22px]">
         <div className="space-y-2">
           <h1 className="flex items-center gap-2 text-h2 font-semibold text-content-primary">
-            <span>Hey, {displayName}</span>
-            <img src="/waving-hand.svg" alt="Waving hand" className="h-7 w-7 shrink-0" />
+            <TimeAwareGreeting name={displayName} />
           </h1>
           <p className="text-body text-content-muted">
             {data.github.available
-              ? `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
+              ? selectedRepository
+                ? `${data.pullRequests.length} pull requests in ${selectedRepository.name} from GitHub.`
+                : `${data.pullRequests.length} pull requests across ${data.repositories.length} repositories from GitHub.`
               : data.github.reason === "github_error"
                 ? "GitHub data could not be loaded right now."
                 : "Connect GitHub to see your repositories and pull requests."}
@@ -378,19 +380,30 @@ export default function DashboardContent({
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={FileDiff} label="Open PRs" value={`${data.pullRequests.filter((item) => item.state === "open").length}`} />
-          <StatCard icon={FolderGit2} label="Repositories" value={`${data.repositories.length}`} />
+          <StatCard
+            icon={({ className }) => <AssetIcon src="/repo-git-svgrepo-com.svg" className={className} />}
+            label="PRs Analyzed"
+            value={`${analyzedPullRequests.length}`}
+            detail={analyzedPullRequests.length > 0 ? `${data.pullRequests.length} visible pull requests` : "No Surface analysis has run yet."}
+          />
           <StatCard
             icon={HighRiskPrsIcon}
-            label="Analyzed PRs"
-            value={`${analyzedCount}`}
-            detail={analyzedCount > 0 ? `${needsAttention} need human attention` : "No Surface analysis has run yet."}
+            label="High Risk PRs"
+            value={`${highRiskPullRequests}`}
+            detail={highRiskPullRequests > 0 ? `${needsAttention} PRs need human attention` : "No high-risk findings recorded."}
+            tone="danger"
           />
           <StatCard
             icon={ReviewTimeSavedIcon}
-            label="Pending analysis"
-            value={`${pendingCount}`}
-            detail={pendingCount > 0 ? "GitHub PRs waiting for Surface." : "Every visible PR has been analyzed."}
+            label="Review Time Saved"
+            value={`${savedHours} hrs`}
+            detail="Estimated from compressed change lines"
+          />
+          <StatCard
+            icon={({ className }) => <AssetIcon src="/indent-svgrepo-com.svg" className={className} />}
+            label="Lines to Review"
+            value={`${dashboardMetrics.linesToReview}`}
+            detail={`out of ${dashboardMetrics.totalChangedLines} changed`}
           />
         </div>
 

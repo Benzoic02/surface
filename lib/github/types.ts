@@ -1,3 +1,8 @@
+export type SurfaceRepositoryContributor = {
+  login: string;
+  avatarUrl: string | null;
+};
+
 export type SurfaceRepository = {
   id: string;
   owner: string;
@@ -10,6 +15,7 @@ export type SurfaceRepository = {
   updatedAt: string;
   openIssuesCount: number;
   language: string | null;
+  contributors?: SurfaceRepositoryContributor[];
 };
 
 export type SurfacePullRequest = {

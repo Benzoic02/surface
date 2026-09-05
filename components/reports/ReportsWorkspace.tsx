@@ -131,6 +131,7 @@ export function ReportsWorkspace({ records }: { records: ReportRecord[] }) {
   const attentionLoad = analyzed.length ? Math.round((priority.length / analyzed.length) * 100) : 0;
   const queue = [...priority].sort((left, right) => (left.decision === right.decision ? right.findings - left.findings : left.decision === "must_review" ? -1 : 1));
   const recent = [...analyzed].sort((left, right) => new Date(right.pullRequest.updatedAt).getTime() - new Date(left.pullRequest.updatedAt).getTime()).slice(0, 5);
+  const latestUpdatedAt = recent[0]?.pullRequest.updatedAt ?? records[0]?.pullRequest.updatedAt ?? null;
   const repositories = Object.values(analyzed.reduce<Record<string, { name: string; priority: number; total: number }>>((all, record) => {
     const key = record.pullRequest.repositoryFullName;
     const current = all[key] ?? { name: key, priority: 0, total: 0 };
@@ -203,7 +204,10 @@ export function ReportsWorkspace({ records }: { records: ReportRecord[] }) {
             <RefreshSpinner refreshing={refreshing} />
           </button>
 
-          <span className="ml-1 flex items-center gap-2 text-content-muted" title="Current sync status"><span className="h-1.5 w-1.5 rounded-full bg-teal" />Synced now</span>
+          <span className="ml-1 flex items-center gap-2 text-content-muted" title="Latest GitHub update">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal" />
+            {latestUpdatedAt ? `Updated ${relativeTime(latestUpdatedAt)}` : "No recent activity"}
+          </span>
         </div>
       </header>
 

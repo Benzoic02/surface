@@ -4,7 +4,7 @@ import { getAuthenticatedGitHubIntegration, GitHubApiError } from "@/lib/github/
 import type { SurfacePullRequestDetails } from "@/lib/github/types";
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { buildPullRequestAnalysisContext, type SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
-import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
+import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 
 vi.mock("@/lib/github/service", () => ({
@@ -24,6 +24,7 @@ vi.mock("@/lib/pull-requests/context", () => ({
 }));
 vi.mock("@/lib/analysis/repository", () => ({
   getLatestAnalysisForPullRequest: vi.fn(),
+  getPullRequestAnalysisLifecycle: vi.fn(),
 }));
 vi.mock("@/lib/persistence/sync", () => ({
   syncRepository: vi.fn().mockResolvedValue({ id: "repo-1", full_name: "Benzoic02/surface" }),
@@ -35,6 +36,7 @@ const mockedPullRequest = vi.mocked(getPullRequest);
 const mockedFiles = vi.mocked(getPullRequestFiles);
 const mockedContext = vi.mocked(buildPullRequestAnalysisContext);
 const mockedPersisted = vi.mocked(getLatestAnalysisForPullRequest);
+const mockedLifecycle = vi.mocked(getPullRequestAnalysisLifecycle);
 
 const integration = { userId: "user-42", providerToken: "server-token" };
 const pullRequest: SurfacePullRequestDetails = {
@@ -84,6 +86,7 @@ describe("report page data loader", () => {
     mockedFiles.mockResolvedValue(files);
     mockedContext.mockReturnValue(context);
     mockedPersisted.mockResolvedValue(null);
+    mockedLifecycle.mockResolvedValue({ latestStatus: "not_analyzed", latestJob: null, history: [] });
   });
 
   it("rejects invalid route params", async () => {

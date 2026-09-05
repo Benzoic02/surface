@@ -1,10 +1,35 @@
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
-import { analyzePullRequest } from "@/lib/analysis/service";
 import { saveAnalysisResult } from "@/lib/analysis/repository";
 import { createAnalysisJob } from "@/lib/analysis/jobs";
-import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
+import { buildSurfaceAttentionResult, type SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
+import { buildReviewDecision } from "@/lib/analysis/review-decision";
+import { reasonAboutAttention, GeminiReasoningProvider } from "@/lib/analysis/reasoning";
+import type { SurfaceAnalysisFinding } from "@/lib/analysis/types";
+
+function createReasoningProvider(): SurfaceReasoningProvider {
+  if (typeof GeminiReasoningProvider === "function") {
+    return new GeminiReasoningProvider();
+  }
+
+  return {
+    name: "deterministic-fallback",
+    async reason(): Promise<AttentionReasoning> {
+      return {
+        executiveSummary: "The deterministic attention engine selected the relevant change surface.",
+        attentionNarrative: "Only deterministic attention evidence was available for this PR review.",
+        keyRisks: [],
+        importantRelationships: [],
+        recommendedReviewOrder: [],
+        confidence: "insufficient_evidence",
+        uncertainty: ["The reasoning provider was unavailable, so only deterministic evidence was used."],
+        findings: [],
+      };
+    },
+  };
+}
 import { GitHubApiError, type AuthenticatedGitHubIntegration } from "@/lib/github/service";
+import type { AttentionReasoning, SurfaceReasoningProvider } from "@/lib/analysis/reasoning";
 
 export type AnalyzePullRequestIntelligenceOptions = {
   userId: string;
@@ -16,10 +41,20 @@ export type AnalyzePullRequestIntelligenceOptions = {
   baseSha?: string | null;
 };
 
+export type CanonicalAssessmentResult = SurfaceAttentionAssessment & {
+  provider: string;
+  model: string;
+  analyzedAt: string;
+  status: "completed";
+  summary: string;
+  findings: SurfaceAnalysisFinding[];
+  reasoning: ReturnType<typeof reasonAboutAttention> extends Promise<infer T> ? T : never;
+};
+
 export type AnalyzePullRequestIntelligenceSuccess = {
   ok: true;
   job: ReturnType<typeof createAnalysisJob>;
-  analysis: SurfaceAnalysisResult;
+  analysis: CanonicalAssessmentResult;
   persisted: Awaited<ReturnType<typeof saveAnalysisResult>>;
 };
 
@@ -32,6 +67,88 @@ export type AnalyzePullRequestIntelligenceFailure = {
 };
 
 export type AnalyzePullRequestIntelligenceResult = AnalyzePullRequestIntelligenceSuccess | AnalyzePullRequestIntelligenceFailure;
+
+function canonicalAssessmentToLegacyFindings(assessment: SurfaceAttentionAssessment, reviewDecision: ReturnType<typeof buildReviewDecision>): SurfaceAnalysisFinding[] {
+  const decisions = reviewDecision.rankedDecisions.length > 0
+    ? reviewDecision.rankedDecisions
+    : (assessment.promotedChangeUnits ?? assessment.changeUnits ?? []).map((unit) => ({
+        decision: unit.reviewPriority === "must_review" ? "must_review" : unit.reviewPriority === "review" ? "review" : unit.reviewPriority === "skim" ? "skim" : "ignore",
+        score: unit.score,
+        confidence: unit.confidence ?? 0.8,
+        changeUnitId: unit.id,
+        filePath: unit.filePath,
+        lineStart: unit.startLine ?? 1,
+        lineEnd: unit.endLine ?? unit.startLine ?? 1,
+        title: unit.filePath,
+        conciseReason: unit.reasons.join("; ") || "Surface identified this file as part of the promoted attention surface.",
+        humanQuestion: "Does this change preserve the expected behavior for the affected path?",
+        riskFactors: unit.categories ?? [],
+        mitigatingFactors: [],
+        uncertainty: [],
+        evidenceIds: [],
+        validationState: "passed",
+      }));
+
+  return decisions
+    .filter((decision) => decision.decision !== "ignore")
+    .map((decision) => {
+      const authSensitive = /auth|session|permission|authorization|security|token|jwt|oauth|admin|role|rbac|acl|middleware|policy/i.test(decision.filePath)
+        || decision.riskFactors.some((factor) => /auth|session|permission|authorization|security|token|jwt|oauth|admin|role|rbac|acl|middleware|policy/i.test(factor));
+      const dependencySensitive = /dependency|shared|api|route|service|schema|serializer|core|lib|common/i.test(decision.filePath)
+        || decision.riskFactors.some((factor) => /dependency|shared|api|route|service|schema|serializer|core|lib|common/i.test(factor));
+      const databaseSensitive = /database|migration|schema|sql|supabase|tenant/i.test(decision.filePath)
+        || decision.riskFactors.some((factor) => /database|migration|schema|sql|supabase|tenant/i.test(factor));
+      const category = authSensitive
+        ? "security"
+        : dependencySensitive
+          ? "compatibility"
+          : databaseSensitive
+            ? "data_integrity"
+            : /performance|cache|index|optimi/i.test(decision.filePath)
+              ? "performance"
+              : "correctness";
+
+      return {
+        severity: decision.decision === "must_review" ? "critical" : decision.decision === "review" ? "high" : "medium",
+        category,
+        title: decision.title,
+        explanation: decision.conciseReason,
+        filePath: decision.filePath,
+        startLine: decision.lineStart,
+        endLine: decision.lineEnd,
+        evidence: decision.conciseReason,
+        suggestedFix: null,
+        confidence: Number(decision.confidence.toFixed(2)),
+      } satisfies SurfaceAnalysisFinding;
+    });
+}
+
+function buildCanonicalAnalysis(
+  assessment: SurfaceAttentionAssessment,
+  reviewDecision: ReturnType<typeof buildReviewDecision>,
+  reasoning: Awaited<ReturnType<typeof reasonAboutAttention>>,
+): CanonicalAssessmentResult {
+  const summary = reasoning.executiveSummary || reviewDecision.prDecision.compressedSummary || "Surface completed the deterministic attention assessment.";
+  const findings = canonicalAssessmentToLegacyFindings(assessment, reviewDecision);
+
+  return {
+    ...assessment,
+    provider: "surface-deterministic",
+    model: "surface-attention-v1",
+    analyzedAt: new Date().toISOString(),
+    status: "completed",
+    summary,
+    findings,
+    reasoning,
+    overallScore: assessment.overallAttentionScore,
+    priority: assessment.overallPriority,
+    reviewDecision: reviewDecision.prDecision.overallDecision,
+    confidence: assessment.confidence,
+    evidence: assessment.evidence,
+    validationEvidence: assessment.validationEvidence,
+    uncertainty: Array.from(new Set([...assessment.uncertainty, ...reviewDecision.prDecision.uncertainty])).slice(0, 20),
+  } as CanonicalAssessmentResult;
+}
 
 export async function analyzePullRequestIntelligence(
   integration: AuthenticatedGitHubIntegration,
@@ -48,15 +165,10 @@ export async function analyzePullRequestIntelligence(
       return { ok: false, error: "incomplete_context", status: 422, context: context.completeness };
     }
 
-    const analysisResult = await analyzePullRequest(context);
-    if (!analysisResult.ok) {
-      return {
-        ok: false,
-        error: analysisResult.error.code,
-        status: analysisResult.error.code === "missing_configuration" ? 503 : 502,
-        message: analysisResult.error.message,
-      };
-    }
+    const assessment = buildSurfaceAttentionResult(context);
+    const reviewDecision = buildReviewDecision(assessment);
+    const reasoning = await reasonAboutAttention(assessment, createReasoningProvider());
+    const analysis = buildCanonicalAnalysis(assessment, reviewDecision, reasoning);
 
     const job = createAnalysisJob({
       user_id: userId,
@@ -66,13 +178,14 @@ export async function analyzePullRequestIntelligence(
       status: "completed",
       head_sha: headSha ?? null,
       base_sha: baseSha ?? null,
+      analysis_version: "v1",
     });
 
     const changedFiles = Array.isArray(context.changedFiles) ? context.changedFiles : [];
     const persisted = await saveAnalysisResult({
       userId,
       pullRequest,
-      result: analysisResult.analysis,
+      result: analysis,
       files: changedFiles.map((file) => ({
         path: file.path,
         status: file.status,
@@ -94,7 +207,7 @@ export async function analyzePullRequestIntelligence(
     return {
       ok: true,
       job,
-      analysis: analysisResult.analysis,
+      analysis,
       persisted,
     };
   } catch (error) {

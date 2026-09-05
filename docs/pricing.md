@@ -22,33 +22,45 @@ Every pricing decision should reinforce that difference.
 ## Pricing Principles
 * **Make adoption frictionless** The first experience should be: install, analyze, see value. No credit card. No demo. No sales call.
 * **Sell to developers first** Developers introduce tools. Managers approve budgets. Surface should spread bottom-up.
-* **Price by value, not by AI usage** Never charge for: AI requests, tokens, credits, or seats initially.  
-  Charge instead based on: repositories, PR volume, team collaboration, and analytics.
+* **Price by value, not by AI usage** Never charge for AI requests, tokens, or credits.  
+  Charge instead based on monitored PR volume and team collaboration.
 
 ---
 
 ## Plans
-Surface launches with four plans, designed to feel understandable in under thirty seconds.
+Surface launches with three plans, designed to feel understandable in under thirty seconds.
 
-| Feature / Plan | Free ($0) | Pro ($19/mo or $190/yr) | Team ($99/mo) | Enterprise (Contact Sales) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Target Audience** | Students, OSS maintainers, solo devs | Freelancers, indie hackers, solo founders | Startups, agencies, engineering teams | Large engineering organizations |
-| **Repositories** | 1 repository | Unlimited | Unlimited | Unlimited |
-| **PR Analyses / month** | 50 | 500 | 2,500 | Unlimited |
-| **Surface Report & Score** | ✓ | ✓ | ✓ | ✓ |
-| **GitHub App & Dashboard** | ✓ | ✓ | ✓ | ✓ |
-| **Review Guidance** | ✓ | ✓ | ✓ | ✓ |
-| **Historical Analytics & Trends** | ✗ | ✓ | ✓ | ✓ |
-| **Priority Analysis / Queue** | ✗ | ✓ | ✓ | ✓ |
-| **Custom Review Rules** | ✗ | ✓ | ✓ | ✓ |
-| **Export Reports** | ✗ | ✓ | ✓ | ✓ |
-| **Team Dashboard & Members** | ✗ | 1 seat | Unlimited | Unlimited |
-| **Organization Settings & Groups**| ✗ | ✗ | ✓ | ✓ |
-| **Role Management** | ✗ | ✗ | ✓ | ✓ |
-| **Slack Notifications (Future)** | ✗ | ✗ | ✓ | ✓ |
-| **Custom Deployment & Private Models**| ✗ | ✗ | ✗ | ✓ |
-| **SSO, Audit Logs & Custom SLAs** | ✗ | ✗ | ✗ | ✓ |
-| **Dedicated Onboarding & Support**| ✗ | ✗ | ✗ | Priority / Dedicated |
+| Feature / Plan | Free ($0) | Pro ($10/mo or $96/yr) | Teams ($25/user/mo or $240/user/yr) |
+| :--- | :---: | :---: | :---: |
+| **Target Audience** | Students, OSS maintainers, solo devs, curious users | Freelancers, indie hackers, solo founders, professional developers | Startups, agencies, engineering teams |
+| **Repositories** | 1 repository | Unlimited | Unlimited |
+| **PRs Monitored / month** | 10 | 100 | Unlimited* |
+| **Surface Intelligence** | ✓ | ✓ | ✓ |
+| **Real-Time Updates** | ✓ | ✓ | ✓ |
+| **Surface Report & Score** | ✓ | ✓ | ✓ |
+| **GitHub App & Dashboard** | ✓ | ✓ | ✓ |
+| **Review Guidance** | ✓ | ✓ | ✓ |
+| **Evidence & Explanations** | ✓ | ✓ | ✓ |
+| **PR History** | 7 days | Full | Full |
+| **Personal Attention Inbox** | ✗ | ✓ | ✓ |
+| **Attention Changes** | ✗ | ✓ | ✓ |
+| **Re-analysis** | ✗ | ✓ | ✓ |
+| **Advanced Analytics & Trends** | ✗ | ✓ | ✓ |
+| **Notifications** | ✗ | ✓ | ✓ |
+| **Advanced Review Rules** | ✗ | ✓ | ✓ |
+| **Export Reports** | ✗ | ✓ | ✓ |
+| **Shared Team Attention** | ✗ | ✗ | ✓ |
+| **Team Ownership** | ✗ | ✗ | ✓ |
+| **Team Dashboard & Members** | ✗ | ✗ | ✓ |
+| **Shared Repository Groups** | ✗ | ✗ | ✓ |
+| **Organization Settings & Groups** | ✗ | ✗ | ✓ |
+| **Role Management** | ✗ | ✗ | ✓ |
+| **Slack Notifications (Future)** | ✗ | ✗ | ✓ |
+| **Custom Deployment & Private Models** | ✗ | ✗ | Future Enterprise |
+| **SSO, Audit Logs & Custom SLAs** | ✗ | ✗ | Future Enterprise |
+| **Dedicated Onboarding & Support** | ✗ | ✗ | Priority / Future Enterprise |
+
+*Unlimited PR monitoring is subject to reasonable fair-use safeguards.
 
 ### Detailed Breakdown
 
@@ -56,65 +68,78 @@ Surface launches with four plans, designed to feel understandable in under thirt
 *For: Students, OSS maintainers, solo developers, curious users*
 * **Includes:**
   * ✓ 1 repository
-  * ✓ 50 PR analyses / month
+  * ✓ 10 PRs monitored / month
+  * ✓ Full Surface intelligence
+  * ✓ Real-time PR updates
   * ✓ Surface Report
   * ✓ Surface Score
   * ✓ GitHub App
   * ✓ Dashboard
   * ✓ Review Guidance
+  * ✓ Evidence & explanations
+  * ✓ 7-day PR history
 * **Restrictions:**
-  * ✗ No historical analytics
-  * ✗ No team members
-  * ✗ No priority processing
-  * ✗ No custom rules
+  * ✗ No additional PRs can be added after the monthly limit
+  * ✗ No full historical analytics
+  * ✗ No personal attention inbox
+  * ✗ No re-analysis
+  * ✗ No advanced notifications
+  * ✗ No team collaboration features
 
-#### Pro — $19/month
-*or $190/year — 2 months free* *For: Freelancers, indie hackers, solo founders, professional developers*
+#### Pro — $10/month
+*or $96/year — 20% off* *For: Freelancers, indie hackers, solo founders, professional developers*
 * **Everything in Free, plus:**
   * ✓ Unlimited repositories
-  * ✓ 500 PR analyses / month
-  * ✓ Historical analytics
-  * ✓ Review trends
-  * ✓ Priority analysis
-  * ✓ Team dashboard (1 seat)
-  * ✓ Custom review rules
+  * ✓ 100 PRs monitored / month
+  * ✓ Full PR history
+  * ✓ Personal attention inbox
+  * ✓ Attention changes
+  * ✓ Re-analysis
+  * ✓ Advanced analytics & trends
+  * ✓ Notifications
+  * ✓ Advanced review rules
   * ✓ Export reports
+* **Positioning:**
+  * Surface Pro is for developers who want to depend on Surface to watch their engineering work.
 
-#### Team — $99/month
-*For: Startups, agencies, engineering teams*
+#### Teams — $25/user/month
+*or $240/user/year — 20% off* *For: Startups, agencies, engineering teams*
 * **Everything in Pro, plus:**
-  * ✓ Unlimited team members
+  * ✓ Unlimited PR monitoring*
+  * ✓ Shared attention
+  * ✓ Team ownership
   * ✓ Shared dashboards
+  * ✓ Team analytics
+  * ✓ Shared repository groups
   * ✓ Organization settings
-  * ✓ Review analytics
-  * ✓ Repository groups
-  * ✓ Slack notifications (future)
-  * ✓ Priority queue
   * ✓ Role management
-* **Restrictions:**
-  * ✗ 2,500 PR analyses / month limit
+  * ✓ Team administration
+  * ✓ Slack notifications (future)
+* **Billing:**
+  * ✓ 2-user minimum
+  * ✓ $25 per active team member / month
+  * ✓ Annual billing available at $240 per user / year
+* **Positioning:**
+  * Surface Teams is the shared engineering attention layer for the organization.
 
-#### Enterprise — Contact Sales
-*For: Large engineering organizations*
-* **Includes:**
-  * ✓ Unlimited everything
-  * ✓ Custom deployment
-  * ✓ SSO
-  * ✓ Audit logs
-  * ✓ Private models
-  * ✓ Priority support
-  * ✓ Dedicated onboarding
-  * ✓ Custom SLAs
+---
 
 ---
 
 ## Launch Pricing Summary
-* **Free:** $0
-* **Pro:** $19 / month
-* **Team:** $99 / month
-* **Enterprise:** Contact Sales
+* **Free:** $0 — 10 PRs monitored / month
+* **Pro:** $10 / month — 100 PRs monitored / month
+* **Teams:** $25 / user / month — Unlimited PR monitoring*
 
 > *Keep pricing simple. Developers should understand it in under 30 seconds.*
+
+*Annual billing is available at a 20% discount: Pro $96/year and Teams $240/user/year.*
+
+*Teams requires a minimum of two users.*
+
+*Unlimited PR monitoring is subject to reasonable fair-use safeguards.
+
+---
 
 ---
 
@@ -131,44 +156,86 @@ Surface launches with four plans, designed to feel understandable in under thirt
 ---
 
 ## Usage Limits
-Surface should never suddenly stop working. When a limit is reached, the product should say:
+Surface should never suddenly stop working. When a Free or Pro monitoring limit is reached, existing monitored PRs should continue receiving updates, while new PRs cannot be added until the limit resets or the user upgrades.
 
-> “We've analyzed all included pull requests for this month. Upgrade to continue.”
+When a limit is reached, the product should say:
+
+> “You've reached your included PR monitoring limit for this month. Upgrade to continue monitoring new pull requests.”
 
 It should **never** say: `Error.`
+
+### Monitoring Definition
+A **monitored PR counts once per billing period**, regardless of how many commits, updates, validation changes, or reassessments occur on that PR.
+
+For example:
+* PR #142 opened → counts as 1 monitored PR
+* PR #142 receives a new commit → still counts as 1
+* PR #142 changes substantially → still counts as 1
+* PR #142 is reassessed → still counts as 1
+* PR #143 opened → counts as the next monitored PR
+
+This keeps pricing aligned with Surface's value: continuously watching a pull request, not charging for individual AI or analysis events.
 
 ---
 
 ## Free Plan Strategy
-The free plan should be useful enough to become part of someone's workflow — but not useful enough to replace Pro.
+The free plan should be useful enough to become part of someone's workflow — but limited enough to create a natural reason to upgrade.
 
 **The Rule:**
-> If someone uses Surface weekly, they should naturally outgrow Free.
+> If someone uses Surface regularly, they should naturally outgrow Free.
 
-### Why 50 PRs?
-The average solo developer ships roughly 20–40 PRs per month. That means:
-1. Free is genuinely usable for a solo developer.
-2. Teams quickly hit the limit — exactly as intended.
+### Why 10 PRs?
+The Free plan is intentionally designed as a meaningful introduction to Surface rather than a permanently sufficient monitoring plan.
+
+That means:
+1. Free users experience the **real Surface intelligence**, not a crippled version.
+2. Real-time updates remain available so Surface can become part of the user's workflow.
+3. The 10-PR limit creates a clear scale boundary without interrupting existing monitored PRs.
+4. Users who begin relying on Surface naturally encounter the Pro upgrade when they want to monitor more work.
+
+The goal is not to manufacture a trial. The goal is to let users experience enough real engineering value that continued monitoring becomes worth paying for.
+
+---
 
 ---
 
 ## Upgrade Triggers
 A user should be naturally prompted to upgrade when they:
-* Connect a second repository
-* Analyze their 45th PR
+* Reach 10 monitored PRs on Free
+* Want to monitor a second repository
+* Need more than 10 PRs monitored in a month
+* Want full historical analytics
+* Want a personal attention inbox
+* Want re-analysis
+* Want advanced notifications
+* Want to monitor more than 100 PRs on Pro
+* Want shared team attention
 * Invite teammates
-* Want analytics
-* Want custom review rules
 
 *Upgrade prompts should never interrupt core workflows.*
+
+### The Upgrade Moment
+When a user reaches their monitoring limit:
+
+> **You've monitored 10/10 PRs this month.**  
+> Surface will continue watching your existing PRs. Upgrade to Pro to monitor up to 100 PRs this month.
+
+The product should not abruptly disable existing monitored PRs. The limit applies to adding new PRs, not to the continued operation of PRs already under observation.
+
+---
 
 ---
 
 ## Pricing Psychology
-Avoid strange, hard-to-remember numbers.
+Use simple, memorable prices that make Surface an easy developer purchase.
 
-* **Avoid:** `$17` | `$23` | `$47`
-* **Use:** `$19` | `$49` | `$99`
+* **Free:** `$0`
+* **Pro:** `$10`
+* **Teams:** `$25/user`
+
+The $10 Pro price keeps the individual upgrade close to the psychological range of mainstream developer tools while making Surface an easy self-serve purchase.
+
+Teams uses per-user pricing because its value increases with shared engineering collaboration.
 
 Simple. Memorable.
 
@@ -177,21 +244,29 @@ Simple. Memorable.
 ## Billing
 * Monthly billing
 * Yearly billing — 20% discount
+* Pro: $10/month or $96/year
+* Teams: $25/user/month or $240/user/year
+* Teams: 2-user minimum
 * No lifetime deals
 * No one-time purchases
+* No usage-based AI overages in v1
 
 *Surface is an evolving service, not a static product — pricing should reflect that.*
 
 ---
 
 ## Free Trial
-Instead of a generic 14-day trial, Surface uses a more effective model:
+Surface does not need a traditional 14-day trial.
 
-**Pro features unlocked for the first 30 days after installing the GitHub App.**
+The Free plan is the trial.
 
-*Why this works:* The user experiences the full product while they are actively integrating it into their real workflow — not evaluating it in a vacuum.
+Users receive the real Surface intelligence, real-time updates, and 10 monitored PRs every month without a credit card.
 
-After 30 days, the account downgrades gracefully to Free.
+*Why this works:* Users experience Surface on real engineering work instead of evaluating a temporary demo environment.
+
+When the Free monitoring limit is reached, existing monitored PRs continue working. The user can upgrade to Pro to monitor additional PRs.
+
+This creates a product-led upgrade path without an artificial trial deadline.
 
 ---
 
@@ -225,23 +300,30 @@ Enterprise pricing should reflect exactly that — not usage volume.
 ## Unit Economics
 Estimated average AI cost per PR: **$0.001 – $0.005**.
 
-Even a Pro user analyzing 500 PRs per month is expected to incur only a few dollars in inference cost — assuming the pipeline runs static analysis first and AI second.
+A Pro user monitoring 100 PRs per month would therefore represent a low direct inference cost, assuming the pipeline runs deterministic analysis first and AI reasoning second.
 
-This leaves healthy margin for:
+Teams introduces unlimited PR monitoring, so production safeguards must protect against abnormal usage while preserving the customer-facing promise of unlimited monitoring.
+
+This leaves room for:
 * Hosting
 * Database
 * Redis
 * Monitoring
 * Support
 * Future model upgrades
+* Fair-use protection for extreme usage patterns
 
 ---
 
 ## Future Pricing Evolution
-* **v1:** Free · Pro · Team · Enterprise
-* **v2:** Usage-based overages — e.g., +100 PR analyses for $5
+* **v1:** Free · Pro · Teams
+* **Future:** Enterprise plan once enterprise requirements are validated
+* **Future:** Usage-based overages only if real usage data justifies them
+* **Future:** Additional integrations and premium intelligence packs
 
 *Overage pricing should not be introduced until usage data justifies it — not preemptively.*
+
+The initial model should remain intentionally simple: users pay for the amount of engineering work Surface monitors, while Teams pays for shared organizational use.
 
 ---
 
@@ -249,10 +331,12 @@ This leaves healthy margin for:
 Surface isn't an AI assistant. It isn't another code review bot. It's an **engineering productivity tool**.
 
 Customers aren't buying AI. They're buying:
+* Better attention
 * Faster reviews
 * Better focus
 * Higher confidence
 * Less cognitive load
+* Continuous awareness of what changed
 
 That is what every pricing page, feature comparison, and upgrade prompt should communicate.
 

@@ -13,10 +13,10 @@ export function GitHubReady({ onContinue }: GitHubReadyProps) {
         </div>
 
         <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
-          You’re ready to move forward.
+          GitHub connected.
         </h1>
         <p className="mt-3 max-w-sm text-sm text-content-secondary">
-          Surface has the GitHub access flow ready, and you can continue into the application once the integration is connected.
+          Surface AI can now analyze pull requests from your selected repositories.
         </p>
 
         <button

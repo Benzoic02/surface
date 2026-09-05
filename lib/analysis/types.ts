@@ -41,4 +41,9 @@ export type SurfaceAnalysisResult = {
   context: SurfacePullRequestAnalysisInput["completeness"];
   summary: string;
   findings: SurfaceAnalysisFinding[];
+  metrics?: {
+    totalChangedLines: number;
+    linesToReview: number;
+    estimatedReviewTimeSavedMinutes: number;
+  };
 };

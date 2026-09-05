@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
+import { BILLING_PLANS, type BillingInterval, type BillingPlan } from "@/lib/billing/plans";
+import type { BillingSnapshot } from "@/lib/billing/entitlements";
 
 type SettingsSection = "profile" | "billing" | "authentication" | "security" | "github" | "danger";
 type SettingsIconName = SettingsSection;
@@ -71,13 +73,14 @@ const ICON_MAP: Record<SettingsIconName, () => ReactNode> = {
   danger: DangerIcon,
 };
 
-export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
+export default function SettingsContent({ user, billing }: { user: AuthenticatedUser; billing: BillingSnapshot }) {
   const router = useRouter();
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
   const [signingOut, setSigningOut] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [draftDisplayName, setDraftDisplayName] = useState(user.displayName || "User");
   const [savedDisplayName, setSavedDisplayName] = useState(user.displayName || "User");
 
@@ -86,6 +89,45 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
   const email = user.email || "No email on file";
   const avatarUrl = user.avatarUrl || null;
   const provider = user.provider ? user.provider.charAt(0).toUpperCase() + user.provider.slice(1) : "GitHub";
+
+  const startCheckout = async (plan: Exclude<BillingPlan, "free">) => {
+    setBillingBusy(true);
+    setBillingNotice(null);
+    try {
+      const response = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plan, interval: billingCycle, seats: plan === "teams" ? 2 : 1 }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.url !== "string") {
+        setBillingNotice(payload.error === "billing_not_configured" ? "Billing is not configured yet." : "Checkout could not be started.");
+        return;
+      }
+      window.location.assign(payload.url);
+    } catch {
+      setBillingNotice("Checkout could not be started.");
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const openBillingPortal = async () => {
+    setBillingBusy(true);
+    try {
+      const response = await fetch("/api/billing/portal", { method: "POST" });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.url !== "string") {
+        setBillingNotice("Billing management is not available yet.");
+        return;
+      }
+      window.location.assign(payload.url);
+    } catch {
+      setBillingNotice("Billing management is not available yet.");
+    } finally {
+      setBillingBusy(false);
+    }
+  };
 
   const handleSaveDisplayName = async () => {
     const trimmed = draftDisplayName.trim();
@@ -236,35 +278,23 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
   );
 
   const renderBilling = () => {
-    const plans = [
-      {
-        name: "Free",
-        icon: "/leaf-svgrepo-com.svg",
-        description: "For exploring Surface in your personal workflow.",
-        monthly: "$0",
-        yearly: "$0",
-        limit: "50 PR analyses / month",
-        features: ["1 repository", "Surface Report & Score", "GitHub App & Dashboard"],
-      },
-      {
-        name: "Pro",
-        icon: "/brain-bold-svgrepo-com.svg",
-        description: "For developers who want review signal at full speed.",
-        monthly: "$19",
-        yearly: "$182.40",
-        limit: "500 PR analyses / month",
-        features: ["Unlimited repositories", "Historical analytics", "Priority analysis", "Custom review rules"],
-      },
-      {
-        name: "Team",
-        icon: "/team-svgrepo-com.svg",
-        description: "For teams building a shared review practice.",
-        monthly: "$99",
-        yearly: "$950.40",
-        limit: "2,500 PR analyses / month",
-        features: ["Unlimited repositories", "Unlimited members", "Shared dashboards", "Role management"],
-      },
-    ];
+    const plans = (Object.keys(BILLING_PLANS) as BillingPlan[]).map((key) => {
+      const plan = BILLING_PLANS[key];
+      return {
+        ...plan,
+        icon: key === "free" ? "/leaf-svgrepo-com.svg" : key === "pro" ? "/brain-bold-svgrepo-com.svg" : "/team-svgrepo-com.svg",
+        description: key === "free" ? "For exploring Surface in your personal workflow." : key === "pro" ? "For developers who want Surface to continuously watch their work." : "For teams sharing engineering attention.",
+      };
+    });
+    const currentPlan = BILLING_PLANS[billing.plan];
+    const usageLimit = currentPlan.prMonitoringLimit;
+    const usagePercent = usageLimit === null ? 0 : Math.min(100, (billing.usage / usageLimit) * 100);
+    const usageResetDate = new Date(billing.usagePeriodEnd).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const currentPrice = billing.plan === "free"
+      ? "$0/month"
+      : billing.interval === "yearly"
+        ? `$${(currentPlan.yearlyPriceCents / 100).toFixed(0)}${billing.plan === "teams" ? "/user" : ""}/year`
+        : `$${(currentPlan.monthlyPriceCents / 100).toFixed(0)}${billing.plan === "teams" ? "/user" : ""}/month`;
 
     return (
       <section className="space-y-8">
@@ -283,21 +313,24 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <p className="text-caption uppercase tracking-[0.18em] text-teal">Current plan</p>
-                <h3 className="mt-2 text-h2 font-semibold text-content-primary">Free</h3>
-                <p className="mt-2 max-w-md text-small text-content-secondary">A useful starting point for solo developers. Upgrade when your review volume or team grows.</p>
+                <h3 className="mt-2 text-h2 font-semibold text-content-primary">{currentPlan.name}</h3>
+                <p className="mt-1 font-mono text-small text-content-secondary">{currentPrice}</p>
+                <p className="mt-2 max-w-md text-small text-content-secondary">{billing.plan === "free" ? "A useful starting point for solo developers." : "Surface is helping you watch your engineering work."}</p>
               </div>
-              <span className="inline-flex w-fit items-center rounded-[4px] border border-teal/30 bg-teal/10 px-3 py-1.5 text-small text-teal">Active</span>
+                <span className="inline-flex w-fit items-center rounded-[4px] border border-teal/30 bg-teal/10 px-3 py-1.5 text-small text-teal">{billing.status === "past_due" ? "Payment due" : "Active"}</span>
             </div>
 
             <div className="mt-6 border-t border-border pt-5">
               <div className="flex items-center justify-between text-small">
-                <span className="text-content-secondary">PR analyses this month</span>
-                <span className="font-mono text-content-primary">34 / 50</span>
+                <span className="text-content-secondary">PR monitoring</span>
+                <span className="font-mono text-content-primary">{usageLimit === null ? "Unlimited" : `${billing.usage} / ${usageLimit}`}</span>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-bg-hover">
-                <div className="h-full w-[68%] bg-teal" />
-              </div>
-              <p className="mt-3 text-small text-content-muted">You have room for 16 more analyses before your monthly limit.</p>
+              {usageLimit === null ? <p className="mt-3 text-small text-content-muted">∞ Unlimited PR monitoring</p> : <>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-bg-hover"><div className="h-full bg-teal" style={{ width: `${usagePercent}%` }} /></div>
+                <p className="mt-3 text-small text-content-muted">{billing.usage >= usageLimit ? "You have reached this month's limit. Existing monitored PRs continue receiving updates." : `${usageLimit - billing.usage} PRs monitored remain this month.`}</p>
+                <p className="mt-2 text-small text-content-muted">Usage resets {usageResetDate}.</p>
+                {billing.usage >= usageLimit && billing.plan === "free" ? <button type="button" onClick={() => void startCheckout("pro")} disabled={billingBusy} className="mt-3 text-small font-semibold text-teal hover:text-content-primary">Upgrade to Pro</button> : null}
+              </>}
             </div>
           </div>
 
@@ -305,7 +338,7 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
             <div className="flex items-center justify-between gap-4 py-3">
               <div>
                 <p className="text-small font-semibold text-content-primary">Billing cadence</p>
-                <p className="mt-1 text-small text-content-muted">Yearly saves 20% on Pro and Team.</p>
+                <p className="mt-1 text-small text-content-muted">Save 20% with annual billing.</p>
               </div>
               <div className="flex shrink-0 rounded-[4px] border border-border bg-bg-secondary p-1">
                 {(["monthly", "yearly"] as BillingCycle[]).map((cycle) => (
@@ -321,8 +354,8 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
               </div>
             </div>
             <div className="flex items-center justify-between border-t border-border py-4 text-small">
-              <span className="text-content-muted">No payment method on file</span>
-              <span className="text-content-secondary">Free plan</span>
+              <span className="text-content-muted">{billing.plan === "free" ? "No payment method on file" : `${billing.seats} active seat${billing.seats === 1 ? "" : "s"}`}</span>
+              {billing.plan === "free" ? <span className="text-content-secondary">Free plan</span> : <button type="button" onClick={openBillingPortal} disabled={billingBusy} className="text-teal hover:text-content-primary">Manage billing</button>}
             </div>
           </div>
         </div>
@@ -338,7 +371,7 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-3">
             {plans.map((plan) => {
-              const isCurrent = plan.name === "Free";
+              const isCurrent = plan.key === billing.plan;
               return (
                 <article key={plan.name} className={`flex flex-col rounded-[4px] border p-5 ${isCurrent ? "border-teal/40 bg-bg-secondary" : "border-border bg-bg-elevated"}`}>
                     <div className="flex items-start justify-between gap-3">
@@ -350,18 +383,21 @@ export default function SettingsContent({ user }: { user: AuthenticatedUser }) {
                     </div>
                     <p className="mt-2 min-h-10 text-small text-content-muted">{plan.description}</p>
                     <p className="mt-5 font-mono text-h3 text-content-primary">
-                      {billingCycle === "monthly" ? plan.monthly : plan.yearly}
-                      <span className="font-sans text-small text-content-muted">{plan.name !== "Free" && billingCycle === "yearly" ? " / year" : " / month"}</span>
+                      {plan.key === "free" ? "$0" : `$${((billingCycle === "monthly" ? plan.monthlyPriceCents : plan.yearlyPriceCents) / 100).toFixed(0)}`}
+                      <span className="font-sans text-small text-content-muted">{plan.key === "teams" ? billingCycle === "yearly" ? " / user / year" : " / user / month" : plan.key === "pro" ? billingCycle === "yearly" ? " / year" : " / month" : " / month"}</span>
                     </p>
-                    {plan.name !== "Free" && billingCycle === "yearly" ? <p className="mt-1 text-small font-medium text-teal">Save 20% annually</p> : null}
-                    <p className={`${plan.name !== "Free" && billingCycle === "yearly" ? "mt-2" : "mt-3"} text-small text-content-secondary`}>{plan.limit}</p>
+                    {plan.key !== "free" && billingCycle === "yearly" ? <p className="mt-1 text-small font-medium text-teal">Save 20% annually</p> : null}
+                    <p className="mt-3 text-small text-content-secondary">{plan.prMonitoringLimit === null ? "∞ Unlimited PR monitoring" : `${plan.prMonitoringLimit} PRs monitored / month`}</p>
                     <ul className="mt-5 flex-1 space-y-2 border-t border-border pt-4">
-                      {plan.features.map((feature) => <li key={feature} className="text-small text-content-muted">{feature}</li>)}
+                      {plan.features.map((feature) => {
+                        const inheritsPlan = feature.startsWith("Everything in ");
+                        return <li key={feature} className={`text-small ${inheritsPlan ? "font-medium text-teal" : "text-content-muted"}`}>{inheritsPlan ? `+ ${feature}` : feature}</li>;
+                      })}
                     </ul>
                     <button
                       type="button"
-                      disabled={isCurrent}
-                      onClick={() => setBillingNotice(`${plan.name} is ready for the next step. Checkout will be connected here.`)}
+                      disabled={isCurrent || billingBusy}
+                      onClick={() => { if (!isCurrent) void startCheckout(plan.key as Exclude<BillingPlan, "free">); }}
                       className={`mt-5 inline-flex h-11 items-center justify-center rounded-[4px] px-4 text-small font-semibold transition-colors duration-150 ${isCurrent ? "cursor-default border border-border text-content-muted" : "bg-teal text-black hover:bg-teal/90"}`}
                     >
                       {isCurrent ? "Current plan" : `Choose ${plan.name}`}
