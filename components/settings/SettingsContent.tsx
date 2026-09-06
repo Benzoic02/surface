@@ -11,6 +11,7 @@ import type { BillingSnapshot } from "@/lib/billing/entitlements";
 type SettingsSection = "profile" | "billing" | "authentication" | "security" | "github" | "danger";
 type SettingsIconName = SettingsSection;
 type BillingCycle = "monthly" | "yearly";
+type WorkRole = string;
 
 type SectionNavItem = {
   id: SettingsSection;
@@ -27,6 +28,68 @@ const ACCOUNT_SECTIONS: SectionNavItem[] = [
 
 const INTEGRATION_SECTIONS: SectionNavItem[] = [{ id: "github", title: "GitHub", icon: "github" }];
 const DANGER_SECTIONS: SectionNavItem[] = [{ id: "danger", title: "Danger zone", icon: "danger" }];
+
+const WORK_ROLE_GROUPS: Array<{ label: string; options: Array<{ value: string; label: string }> }> = [
+  {
+    label: "Software Engineering",
+    options: [
+      { value: "software-engineer-full-stack-developer", label: "Software Engineer / Full-Stack Developer" },
+      { value: "frontend-backend-engineer", label: "Frontend / Backend Engineer" },
+      { value: "mobile-app-developer", label: "Mobile App Developer (iOS / Android)" },
+      { value: "game-developer", label: "Game Developer" },
+      { value: "embedded-systems-firmware-developer", label: "Embedded Systems / Firmware Developer" },
+    ],
+  },
+  {
+    label: "AI, Data & Analytics",
+    options: [
+      { value: "ai-ml-engineer", label: "AI / ML Engineer" },
+      { value: "data-scientist-data-engineer", label: "Data Scientist / Data Engineer" },
+      { value: "prompt-engineer", label: "Prompt Engineer" },
+      { value: "quantitative-analyst-data-analyst", label: "Quantitative Analyst / Data Analyst" },
+    ],
+  },
+  {
+    label: "DevOps, Infrastructure & Security",
+    options: [
+      { value: "devops-site-reliability-engineer", label: "DevOps / Site Reliability Engineer (SRE)" },
+      { value: "cloud-infrastructure-engineer", label: "Cloud Infrastructure Engineer" },
+      { value: "cybersecurity-analyst-security-researcher", label: "Cybersecurity Analyst / Security Researcher (Ethical Hacker)" },
+      { value: "systems-administrator", label: "Systems Administrator" },
+    ],
+  },
+  {
+    label: "Product, Design & Content",
+    options: [
+      { value: "technical-product-manager-product-owner", label: "Technical Product Manager / Product Owner" },
+      { value: "ux-ui-designer-design-system-engineer", label: "UX/UI Designer / Design System Engineer" },
+      { value: "technical-writer-documentation-specialist", label: "Technical Writer / Documentation Specialist" },
+      { value: "open-source-maintainer-community-manager", label: "Open Source Maintainer / Community Manager" },
+    ],
+  },
+  {
+    label: "Executive, Business & Operations",
+    options: [
+      { value: "cto-vp-engineering", label: "CTO / VP of Engineering" },
+      { value: "engineering-manager-tech-lead", label: "Engineering Manager / Tech Lead" },
+      { value: "enterprise-it-administrator", label: "Enterprise IT Administrator" },
+      { value: "developer-relations-developer-advocate", label: "Developer Relations (DevRel) / Developer Advocate" },
+    ],
+  },
+  {
+    label: "Academia, Research & Non-Traditional",
+    options: [
+      { value: "student-computer-science-major", label: "Student / Computer Science Major" },
+      { value: "academic-researcher-educator", label: "Academic Researcher / Educator" },
+      { value: "web3-blockchain-developer", label: "Web3 / Blockchain Developer" },
+      { value: "hobbyist-self-taught-developer", label: "Hobbyist / Self-Taught Developer" },
+    ],
+  },
+  {
+    label: "Other",
+    options: [{ value: "other", label: "Others" }],
+  },
+];
 
 function ProfileIcon() {
   return (
@@ -64,6 +127,10 @@ function DangerIcon() {
   );
 }
 
+function ConnectionStatusDot() {
+  return <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />;
+}
+
 const ICON_MAP: Record<SettingsIconName, () => ReactNode> = {
   profile: ProfileIcon,
   billing: BillingIcon,
@@ -83,6 +150,11 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
   const [billingBusy, setBillingBusy] = useState(false);
   const [draftDisplayName, setDraftDisplayName] = useState(user.displayName || "User");
   const [savedDisplayName, setSavedDisplayName] = useState(user.displayName || "User");
+  const [companyName, setCompanyName] = useState(user.companyName || "");
+  const [workRole, setWorkRole] = useState<WorkRole | "">(user.workRole || "");
+  const [workEmail, setWorkEmail] = useState(user.workEmail || "");
+  const [savingWorkDetails, setSavingWorkDetails] = useState(false);
+  const [workDetailsNotice, setWorkDetailsNotice] = useState<string | null>(null);
 
   const displayName = savedDisplayName;
   const username = user.username || "github-user";
@@ -173,6 +245,36 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
     setSigningOut(false);
   };
 
+  const handleSaveWorkDetails = async () => {
+    setSavingWorkDetails(true);
+    setWorkDetailsNotice(null);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          display_name: savedDisplayName,
+          company_name: companyName.trim() || null,
+          work_role: workRole || null,
+          work_email: workEmail.trim() || null,
+        },
+        { onConflict: "id" },
+      );
+
+      if (error) {
+        throw error;
+      }
+
+      setWorkDetailsNotice("Work details saved.");
+      router.refresh();
+    } catch {
+      setWorkDetailsNotice("Work details could not be saved.");
+    } finally {
+      setSavingWorkDetails(false);
+    }
+  };
+
   const renderProfile = () => (
     <section className="space-y-8">
       <div className="flex items-center gap-3 border-b border-border pb-3">
@@ -237,6 +339,67 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
           </div>
         </div>
       </div>
+
+      <div>
+        <h3 className="border-b border-border pb-3 text-h3 font-semibold text-content-primary">Work details</h3>
+        <div className="border-t border-border">
+          <div className="grid gap-4 py-4 sm:grid-cols-[180px_1fr] sm:items-center">
+            <label htmlFor="company-name" className="text-caption uppercase tracking-[0.18em] text-content-muted">Company name</label>
+            <input
+              id="company-name"
+              value={companyName}
+              onChange={(event) => setCompanyName(event.target.value)}
+              className="w-full rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small text-content-primary outline-none placeholder:text-content-muted focus:border-teal"
+              placeholder="Ocelot Inc."
+            />
+          </div>
+
+          <div className="grid gap-4 border-t border-border py-4 sm:grid-cols-[180px_1fr] sm:items-center">
+            <label htmlFor="work-role" className="text-caption uppercase tracking-[0.18em] text-content-muted">Work role</label>
+            <div className="relative">
+              <select
+                id="work-role"
+                value={workRole}
+                onChange={(event) => setWorkRole(event.target.value as WorkRole)}
+                className="w-full appearance-none rounded-[4px] border border-border bg-bg-secondary px-3 py-2 pr-10 text-small text-content-primary outline-none focus:border-teal"
+              >
+                <option value="" disabled>Select your work role</option>
+                {WORK_ROLE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-3 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 border-b border-r border-content-primary" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="grid gap-4 border-t border-border py-4 sm:grid-cols-[180px_1fr] sm:items-center">
+            <label htmlFor="work-email" className="text-caption uppercase tracking-[0.18em] text-content-muted">Work email</label>
+            <input
+              id="work-email"
+              type="email"
+              value={workEmail}
+              onChange={(event) => setWorkEmail(event.target.value)}
+              className="w-full rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small text-content-primary outline-none placeholder:text-content-muted focus:border-teal"
+              placeholder="email@ocelotinc.com"
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+          {workDetailsNotice ? <span role="status" className="text-small text-content-muted">{workDetailsNotice}</span> : null}
+          <button
+            type="button"
+            onClick={() => void handleSaveWorkDetails()}
+            disabled={savingWorkDetails}
+            className="inline-flex items-center justify-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small text-content-primary transition-colors duration-150 hover:bg-bg-hover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {savingWorkDetails ? "Saving" : "Save work details"}
+          </button>
+        </div>
+      </div>
     </section>
   );
 
@@ -262,7 +425,7 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
           <p className="text-caption uppercase tracking-[0.18em] text-content-muted">GitHub connection</p>
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="inline-flex h-2.5 w-2.5 border border-teal bg-teal" aria-hidden="true" />
+              <ConnectionStatusDot />
               <span className="text-small text-content-primary">@{username}</span>
             </div>
             <span className="text-small text-content-muted">Connected</span>
@@ -466,7 +629,7 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
           <p className="text-caption uppercase tracking-[0.18em] text-content-muted">GitHub account</p>
           <div className="flex items-center justify-between gap-4">
             <span className="text-small text-content-primary">@{username}</span>
-            <span className="inline-flex items-center gap-2 text-small text-content-muted"><span className="inline-flex h-2.5 w-2.5 border border-teal bg-teal" aria-hidden="true" /> Connected</span>
+            <span className="inline-flex items-center gap-2 text-small text-content-muted"><ConnectionStatusDot /> Connected</span>
           </div>
         </div>
 
@@ -545,16 +708,11 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="space-y-2">
-        <h1 className="text-h2 font-semibold text-content-primary">Account settings</h1>
-        <p className="max-w-2xl text-body text-content-muted">Manage your account, authentication, and Surface preferences.</p>
-      </div>
-
       <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
-        <aside className="pt-2">
-          <nav className="space-y-6">
+        <aside className="h-fit self-start rounded-[4px] bg-bg-secondary p-3">
+          <nav aria-label="Settings navigation" className="space-y-4">
             <div className="space-y-2">
-              <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Account</p>
+              <p className="px-1 text-caption uppercase tracking-[0.18em] text-content-muted">Account</p>
               <div className="space-y-1">
                 {ACCOUNT_SECTIONS.map(({ id, title, icon }) => {
                   const Icon = ICON_MAP[icon];
@@ -563,13 +721,13 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
                       key={id}
                       type="button"
                       onClick={() => setActiveSection(id)}
-                      className={`flex w-full items-center gap-3 rounded-[4px] border-l border-transparent px-3 py-2 text-left text-small transition-colors duration-150 ${
+                      className={`flex w-full items-center gap-3 rounded-[4px] px-3 py-2 text-left text-body transition-colors duration-150 ${
                         activeSection === id
-                          ? "border-l border-teal bg-bg-secondary pl-[11px] text-content-primary"
+                          ? "bg-bg-elevated text-content-primary"
                           : "text-content-muted hover:bg-bg-hover hover:text-content-secondary"
                       }`}
                     >
-                      <span className="flex h-4 w-4 items-center justify-center text-content-primary">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-content-primary">
                         <Icon />
                       </span>
                       <span>{title}</span>
@@ -580,7 +738,7 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
             </div>
 
             <div className="space-y-2">
-              <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Integrations</p>
+              <p className="px-1 text-caption uppercase tracking-[0.18em] text-content-muted">Integrations</p>
               <div className="space-y-1">
                 {INTEGRATION_SECTIONS.map(({ id, title, icon }) => {
                   const Icon = ICON_MAP[icon];
@@ -589,13 +747,13 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
                       key={id}
                       type="button"
                       onClick={() => setActiveSection(id)}
-                      className={`flex w-full items-center gap-3 rounded-[4px] border-l border-transparent px-3 py-2 text-left text-small transition-colors duration-150 ${
+                      className={`flex w-full items-center gap-3 rounded-[4px] px-3 py-2 text-left text-body transition-colors duration-150 ${
                         activeSection === id
-                          ? "border-l border-teal bg-bg-secondary pl-[11px] text-content-primary"
+                          ? "bg-bg-elevated text-content-primary"
                           : "text-content-muted hover:bg-bg-hover hover:text-content-secondary"
                       }`}
                     >
-                      <span className="flex h-4 w-4 items-center justify-center text-content-primary">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-content-primary">
                         <Icon />
                       </span>
                       <span>{title}</span>
@@ -606,7 +764,7 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
             </div>
 
             <div className="space-y-2">
-              <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Account</p>
+              <p className="px-1 text-caption uppercase tracking-[0.18em] text-content-muted">Account access</p>
               <div className="space-y-1">
                 {DANGER_SECTIONS.map(({ id, title, icon }) => {
                   const Icon = ICON_MAP[icon];
@@ -615,13 +773,13 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
                       key={id}
                       type="button"
                       onClick={() => setActiveSection(id)}
-                      className={`flex w-full items-center gap-3 rounded-[4px] border-l border-transparent px-3 py-2 text-left text-small transition-colors duration-150 ${
+                      className={`flex w-full items-center gap-3 rounded-[4px] px-3 py-2 text-left text-body transition-colors duration-150 ${
                         activeSection === id
-                          ? "border-l border-danger bg-bg-secondary pl-[11px] text-danger"
+                          ? "bg-bg-elevated text-danger"
                           : "text-content-muted hover:bg-bg-hover hover:text-content-secondary"
                       }`}
                     >
-                      <span className="flex h-4 w-4 items-center justify-center text-current">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-current">
                         <Icon />
                       </span>
                       <span>{title}</span>

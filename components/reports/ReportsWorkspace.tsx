@@ -30,7 +30,7 @@ type ReportRecord = {
 };
 
 const decisions: Record<Decision, { label: string; marker: string; text: string }> = {
-  must_review: { label: "Must review", marker: "bg-red-400", text: "text-red-300" },
+  must_review: { label: "Must review", marker: "bg-[#FF0066]", text: "text-[#FF0066]" },
   review: { label: "Review", marker: "bg-amber-300", text: "text-amber-200" },
   skim: { label: "Skim", marker: "bg-teal", text: "text-teal" },
   ignore: { label: "Ignore", marker: "bg-content-muted", text: "text-content-muted" },
