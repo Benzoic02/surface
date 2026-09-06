@@ -2,7 +2,7 @@ import { createPrivateKey, createSign } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
-import { upsertGitHubInstallation } from "@/lib/github/installations";
+import { syncInstallationRepositoryLinks, upsertGitHubInstallation } from "@/lib/github/installations";
 import { syncRepositoryCatalog } from "@/lib/persistence/sync";
 import { createClient } from "@/lib/supabase/server";
 
@@ -113,6 +113,10 @@ export async function GET(request: Request) {
     }));
 
     await syncRepositoryCatalog(userData.user.id, repositories, []);
+    await syncInstallationRepositoryLinks(userData.user.id, installationId, repositories.map((repository) => ({
+      id: Number(repository.id),
+      fullName: repository.fullName,
+    })));
 
     const redirectUrl = new URL("/dashboard", origin);
     redirectUrl.searchParams.set("installed", "true");

@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { claimNextQueuedAnalysisJob, recoverExpiredRunningJobs } from "@/lib/analysis/worker";
-import { createAnalysisJob as createPersistedAnalysisJob } from "@/lib/analysis/analysis-jobs-repository";
 import { createAnalysisJob } from "@/lib/analysis/jobs";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
+  createAdminClient: vi.fn(),
 }));
 
-const mockedCreateClient = vi.mocked(createClient);
+const mockedCreateAdminClient = vi.mocked(createAdminClient);
 
 describe("analysis worker", () => {
   beforeEach(() => {
@@ -75,7 +74,7 @@ describe("analysis worker", () => {
       from: vi.fn(() => chain),
     };
 
-    mockedCreateClient.mockResolvedValue(supabase as never);
+    mockedCreateAdminClient.mockReturnValue(supabase as never);
 
     const claimed = await claimNextQueuedAnalysisJob("worker-1");
 
@@ -109,7 +108,7 @@ describe("analysis worker", () => {
       })),
     };
 
-    mockedCreateClient.mockResolvedValue({ from: vi.fn(() => query) } as never);
+    mockedCreateAdminClient.mockReturnValue({ from: vi.fn(() => query) } as never);
 
     const recovered = await recoverExpiredRunningJobs("worker-1", { leaseTimeoutMs: 1000 });
 

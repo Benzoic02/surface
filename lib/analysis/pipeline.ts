@@ -39,6 +39,7 @@ export type AnalyzePullRequestIntelligenceOptions = {
   triggerType?: "manual" | "pr_opened" | "pr_synchronized" | "pr_reopened" | "benchmark" | "reanalysis";
   headSha?: string | null;
   baseSha?: string | null;
+  useAdminDatabase?: boolean;
 };
 
 export type CanonicalAssessmentResult = SurfaceAttentionAssessment & {
@@ -154,7 +155,7 @@ export async function analyzePullRequestIntelligence(
   integration: AuthenticatedGitHubIntegration,
   options: AnalyzePullRequestIntelligenceOptions,
 ): Promise<AnalyzePullRequestIntelligenceResult> {
-  const { userId, repositoryOwner, repositoryName, pullRequestNumber, triggerType = "manual", headSha, baseSha } = options;
+  const { userId, repositoryOwner, repositoryName, pullRequestNumber, triggerType = "manual", headSha, baseSha, useAdminDatabase } = options;
 
   try {
     const pullRequest = await getPullRequest(integration, repositoryOwner, repositoryName, pullRequestNumber);
@@ -198,6 +199,7 @@ export async function analyzePullRequestIntelligence(
         patchAvailable: !("patchOmitted" in file && Boolean(file.patchOmitted)),
         patchTruncated: "patchTruncated" in file && Boolean(file.patchTruncated),
       })),
+      useAdminDatabase,
     });
 
     if (!persisted.ok) {

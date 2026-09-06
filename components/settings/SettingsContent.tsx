@@ -1,17 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
-import { BILLING_PLANS, type BillingInterval, type BillingPlan } from "@/lib/billing/plans";
+import { BILLING_PLANS, type BillingPlan } from "@/lib/billing/plans";
 import type { BillingSnapshot } from "@/lib/billing/entitlements";
 
 type SettingsSection = "profile" | "billing" | "authentication" | "security" | "github" | "danger";
 type SettingsIconName = SettingsSection;
 type BillingCycle = "monthly" | "yearly";
 type WorkRole = string;
+type GitHubConnectionStatus = {
+  connected: boolean;
+  installation: { exists: boolean; installationId: string | null; accountLogin: string | null; accountType: "User" | "Organization" | null; repositorySelection: "all" | "selected" | null; active: boolean };
+  repositories: { count: number; accessible: number; surfaceSynced: number };
+  webhook: { configuredInApp: boolean | null; lastReceivedAt: string | null; lastEventType: string | null; lastDeliveryId: string | null; lastProcessingStatus: string | null; lastFailureReason: string | null };
+  analysis: { lastJobAt: string | null; lastCompletedAt: string | null; lastRepository: string | null; lastPrNumber: number | null; lastHeadSha: string | null };
+};
 
 type SectionNavItem = {
   id: SettingsSection;
@@ -155,12 +161,34 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
   const [workEmail, setWorkEmail] = useState(user.workEmail || "");
   const [savingWorkDetails, setSavingWorkDetails] = useState(false);
   const [workDetailsNotice, setWorkDetailsNotice] = useState<string | null>(null);
+  const [githubStatus, setGithubStatus] = useState<GitHubConnectionStatus | null>(null);
+  const [githubStatusLoading, setGithubStatusLoading] = useState(false);
+  const [githubStatusError, setGithubStatusError] = useState<string | null>(null);
 
   const displayName = savedDisplayName;
   const username = user.username || "github-user";
   const email = user.email || "No email on file";
   const avatarUrl = user.avatarUrl || null;
   const provider = user.provider ? user.provider.charAt(0).toUpperCase() + user.provider.slice(1) : "GitHub";
+
+  const loadGitHubStatus = async () => {
+    setGithubStatusLoading(true);
+    setGithubStatusError(null);
+    try {
+      const response = await fetch("/api/github/connection-status", { cache: "no-store" });
+      if (!response.ok) throw new Error("GitHub connection status is unavailable");
+      setGithubStatus(await response.json() as GitHubConnectionStatus);
+    } catch (error) {
+      setGithubStatusError(error instanceof Error ? error.message : "GitHub connection status is unavailable");
+    } finally {
+      setGithubStatusLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadGitHubStatus(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const startCheckout = async (plan: Exclude<BillingPlan, "free">) => {
     setBillingBusy(true);
@@ -628,22 +656,38 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
         <div className="grid gap-4 py-4 sm:grid-cols-[180px_1fr] sm:items-center">
           <p className="text-caption uppercase tracking-[0.18em] text-content-muted">GitHub account</p>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-small text-content-primary">@{username}</span>
-            <span className="inline-flex items-center gap-2 text-small text-content-muted"><ConnectionStatusDot /> Connected</span>
+            <span className="text-small text-content-primary">{githubStatus?.installation.accountLogin ? `@${githubStatus.installation.accountLogin}` : `@${username}`}</span>
+            <span className="inline-flex items-center gap-2 text-small text-content-muted">
+              <ConnectionStatusDot /> {githubStatus?.connected ? "Connected" : "Not connected"}
+            </span>
           </div>
         </div>
 
         <div className="grid gap-4 border-t border-border py-4 sm:grid-cols-[180px_1fr] sm:items-center">
-          <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Repository access</p>
-          <span className="text-small text-content-primary">Surface can currently access the GitHub data authorized by your account.</span>
+          <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Installation</p>
+          <div className="text-small text-content-primary">
+            <p>{githubStatus?.installation.active ? "Active" : githubStatus?.installation.exists ? "Inactive" : "GitHub not connected"}</p>
+            <p className="mt-1 text-content-muted">{githubStatus ? `${githubStatus.repositories.accessible} repositories available` : githubStatusLoading ? "Checking connection..." : "Connection status unavailable"}</p>
+          </div>
         </div>
 
         <div className="grid gap-4 border-t border-border py-4 sm:grid-cols-[180px_1fr] sm:items-center">
-          <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Actions</p>
-          <Link href="/repositories" className="inline-flex items-center gap-2 self-start text-small text-teal hover:text-teal/80">
-            View repositories
-            <span aria-hidden="true">→</span>
-          </Link>
+          <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Activity</p>
+          <div className="text-small text-content-primary">
+            <p>Last webhook: {githubStatus?.webhook.lastReceivedAt ? new Date(githubStatus.webhook.lastReceivedAt).toLocaleString() : "None received"}</p>
+            <p className="mt-1">Last analysis: {githubStatus?.analysis.lastCompletedAt ? new Date(githubStatus.analysis.lastCompletedAt).toLocaleString() : "None completed"}</p>
+            {githubStatus?.analysis.lastRepository ? <p className="mt-1">Last analyzed: {githubStatus.analysis.lastRepository} #{githubStatus.analysis.lastPrNumber}</p> : null}
+            {githubStatus?.analysis.lastHeadSha ? <p className="mt-1 text-content-muted">Head: {githubStatus.analysis.lastHeadSha.slice(0, 7)}</p> : null}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-border py-4">
+          <button type="button" onClick={() => void loadGitHubStatus()} disabled={githubStatusLoading} className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small font-medium text-content-primary hover:bg-bg-hover disabled:opacity-60">
+            {githubStatusLoading ? "Testing connection" : "Test connection"}
+          </button>
+          {!githubStatus?.connected ? <a href="/api/github/install" className="text-small text-teal hover:text-teal/80">Connect GitHub</a> : null}
+          {githubStatus?.connected ? <a href="/repositories" className="text-small text-teal hover:text-teal/80">Manage GitHub repositories</a> : null}
+          {githubStatusError ? <span className="text-small text-danger">{githubStatusError}</span> : null}
         </div>
       </div>
     </section>

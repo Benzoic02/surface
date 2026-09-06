@@ -115,7 +115,7 @@ describe("analysis jobs repository", () => {
       head_sha: "sha-123",
       base_sha: "base-456",
       analysis_version: "v1",
-      idempotency_key: "repo-1:pr-1:sha-123:v1:manual",
+      idempotency_key: "repo-1:pr-1:sha-123:v1",
       status: "queued",
       attempt_count: 0,
       max_attempts: 3,
@@ -171,9 +171,17 @@ describe("analysis jobs repository", () => {
       trigger_type: "manual",
       analysis_version: "v2",
     });
+    const sameHeadDifferentTrigger = buildAnalysisJobIdempotencyKey({
+      repository_id: "repo-1",
+      pull_request_id: "pr-1",
+      head_sha: "sha-123",
+      trigger_type: "pr_synchronized",
+      analysis_version: "v1",
+    });
 
     expect(base).not.toBe(differentHead);
     expect(base).not.toBe(differentVersion);
+    expect(base).toBe(sameHeadDifferentTrigger);
   });
 
   it("accepts valid state transitions and rejects invalid ones", () => {

@@ -1,0 +1,60 @@
+
+> surface@0.1.0 build
+> next build
+
+▲ Next.js 16.3.1 (Turbopack)
+- Environments: .env.local
+⚠ Warning: Next.js ignored package-lock.json in C:\Users\neonn because it is outside the current Git repository (C:\Users\neonn\surface).
+ To use this directory, set `turbopack.root` in your Next.js config.
+
+✓ Running next.config.mjs took 65ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 15.3s
+  Running TypeScript ...
+  Finished TypeScript in 9.8s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/29) ...
+  Generating static pages using 3 workers (7/29) 
+  Generating static pages using 3 workers (14/29) 
+  Generating static pages using 3 workers (21/29) 
+✓ Generating static pages using 3 workers (29/29) in 613ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /analytics
+├ ƒ /api/analysis
+├ ƒ /api/billing/checkout
+├ ƒ /api/billing/portal
+├ ƒ /api/billing/webhook
+├ ƒ /api/dev/analysis-worker
+├ ƒ /api/dev/attention-report
+├ ƒ /api/dev/auth-debug
+├ ƒ /api/dev/benchmark
+├ ƒ /api/dev/github-auth-status
+├ ƒ /api/dev/github-diagnostics
+├ ƒ /api/dev/init-db
+├ ƒ /api/dev/intelligence-report
+├ ƒ /api/dev/pr-ingestion
+├ ƒ /api/github/connection-status
+├ ƒ /api/github/install
+├ ƒ /api/github/setup
+├ ƒ /api/github/webhook
+├ ƒ /api/repositories/sync-analyze
+├ ƒ /api/search/catalog
+├ ƒ /auth/callback
+├ ƒ /dashboard
+├ ○ /login
+├ ƒ /reports
+├ ƒ /reports/[owner]/[repository]/[pullNumber]
+├ ƒ /repositories
+└ ƒ /settings
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

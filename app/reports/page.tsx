@@ -48,7 +48,7 @@ export default async function ReportsPage({
     githubResult.ok ? githubResult.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
     requestedRepositoryValue,
   );
-  let pullRequests = context.data.pullRequests;
+  const pullRequests = context.data.pullRequests;
 
   const integrationResult = await getAuthenticatedGitHubIntegration();
   if (integrationResult.ok) {
@@ -84,8 +84,8 @@ export default async function ReportsPage({
         analyzedAt: analysis?.analyzedAt ?? null,
         id: analysis?.pullRequest.id ?? null,
         headSha: null,
-        stale: lifecycle.latestStatus === "stale",
-        current: lifecycle.latestStatus !== "stale" && lifecycle.latestStatus !== "failed",
+        stale: !analysis || lifecycle.latestStatus !== "completed",
+        current: Boolean(analysis && lifecycle.latestStatus === "completed"),
       });
 
       return {

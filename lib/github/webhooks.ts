@@ -1,7 +1,17 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { upsertGitHubInstallation } from "@/lib/github/installations";
-import { createClient } from "@/lib/supabase/server";
+import {
+  createGitHubAppInstallationAccessToken,
+  getGitHubAppInstallationRepositories,
+  getGitHubInstallationById,
+  getGitHubInstallationRecordById,
+  syncInstallationRepositories,
+  updateGitHubInstallationStatus,
+} from "@/lib/github/installations";
+import { createAdminClient } from "@/lib/supabase/server";
+import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
+import { syncPullRequest, syncRepository } from "@/lib/persistence/sync";
+import { queueAnalysisForPullRequest } from "@/lib/analysis/worker";
 
 export type NormalizedGitHubEvent = {
   deliveryId?: string;
@@ -23,6 +33,7 @@ export type SavedWebhookDelivery = {
   accepted: boolean;
   deliveryId?: string;
   status: "received" | "duplicate" | "processed" | "failed";
+  jobId?: string | null;
 };
 
 export function verifyGitHubWebhookSignature(rawBody: string | Buffer, signature: string | null | undefined, secret: string): boolean {
@@ -89,6 +100,7 @@ export function normalizeGitHubEvent(eventType: string, payload: unknown, delive
 export async function saveGitHubWebhookDelivery(input: {
   deliveryId?: string | null;
   eventType: string;
+  action?: string | null;
   installationId?: number | null;
   repositoryId?: number | null;
   repositoryFullName?: string | null;
@@ -102,7 +114,7 @@ export async function saveGitHubWebhookDelivery(input: {
   }
 
   try {
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const payloadHash = createHash("sha256").update(JSON.stringify(input.payload)).digest("hex");
     const existing = await supabase
       .from("github_webhook_deliveries")
@@ -126,6 +138,7 @@ export async function saveGitHubWebhookDelivery(input: {
       .insert([{
         delivery_id: input.deliveryId,
         event_type: input.eventType,
+        action: input.action ?? null,
         installation_id: input.installationId ?? null,
         repository_id: input.repositoryId ?? null,
         repository_full_name: input.repositoryFullName ?? null,
@@ -149,14 +162,97 @@ export async function saveGitHubWebhookDelivery(input: {
   }
 }
 
-export async function handleGitHubWebhookEvent(event: NormalizedGitHubEvent): Promise<{ ok: boolean; handled: boolean; eventType: string; action?: string }> {
-  if (event.eventType === "installation" && event.installationId) {
-    if (event.action === "created") {
-      if (process.env.GITHUB_APP_NAME) {
-        console.info("GitHub installation event received", { installationId: event.installationId, action: event.action });
-      }
-    }
+export async function updateGitHubWebhookDelivery(deliveryId: string | undefined, status: "processed" | "failed", errorCode?: string | null, jobId?: string | null) {
+  if (!deliveryId) return;
+  const supabase = createAdminClient();
+  await supabase
+    .from("github_webhook_deliveries")
+    .update({ status, error_message: errorCode ?? null, analysis_job_id: jobId ?? null, processed_at: new Date().toISOString() })
+    .eq("delivery_id", deliveryId);
+}
 
+const ANALYSIS_ACTIONS = new Map([
+  ["opened", "pr_opened"],
+  ["reopened", "pr_reopened"],
+  ["synchronize", "pr_synchronized"],
+  ["ready_for_review", "pr_opened"],
+  ["manual", "manual"],
+] as const);
+type AnalysisWebhookAction = "opened" | "reopened" | "synchronize" | "ready_for_review" | "manual";
+
+function isAnalysisWebhookAction(action: string | undefined): action is AnalysisWebhookAction {
+  return action !== undefined && ANALYSIS_ACTIONS.has(action as AnalysisWebhookAction);
+}
+
+export async function syncAndQueuePullRequest(event: NormalizedGitHubEvent) {
+  if (!event.installationId || !event.repositoryFullName || !event.repositoryOwner || !event.repositoryName || !event.pullRequestNumber) {
+    throw new Error("Webhook pull request event is missing installation, repository, or pull request identity");
+  }
+
+  const installation = await getGitHubInstallationById(event.installationId);
+  if (!installation) {
+    throw new Error(`GitHub installation ${event.installationId} is not registered in Surface`);
+  }
+
+  const accessToken = await createGitHubAppInstallationAccessToken(event.installationId);
+  const integration = {
+    userId: installation.user_id,
+    providerToken: accessToken.token,
+    authMode: "session" as const,
+  };
+  const repositoriesResponse = await getGitHubAppInstallationRepositories(event.installationId, accessToken.token);
+  const repository = (repositoriesResponse.repositories ?? []).find((item) => item.full_name === event.repositoryFullName);
+
+  if (!repository) {
+    throw new Error(`Repository ${event.repositoryFullName} is not covered by GitHub installation ${event.installationId}`);
+  }
+
+  const pullRequest = await getPullRequest(integration, event.repositoryOwner, event.repositoryName, event.pullRequestNumber);
+  const filesResult = await getPullRequestFiles(integration, event.repositoryOwner, event.repositoryName, event.pullRequestNumber);
+  const surfaceRepository = {
+    id: String(repository.id),
+    owner: repository.owner?.login ?? event.repositoryOwner,
+    name: repository.name,
+    fullName: repository.full_name,
+    description: repository.description,
+    isPrivate: repository.private,
+    defaultBranch: repository.default_branch,
+    url: repository.html_url,
+    updatedAt: repository.updated_at,
+    openIssuesCount: repository.open_issues_count,
+    language: repository.language,
+  };
+  const persistedRepository = await syncRepository(installation.user_id, surfaceRepository, { useAdmin: true });
+  const persistedPullRequest = await syncPullRequest(installation.user_id, pullRequest, persistedRepository.id, filesResult.files, { useAdmin: true });
+  const triggerType = isAnalysisWebhookAction(event.action) ? ANALYSIS_ACTIONS.get(event.action) : undefined;
+  const job = triggerType
+    ? await queueAnalysisForPullRequest({
+        userId: installation.user_id,
+        repositoryId: persistedRepository.id,
+        pullRequestId: persistedPullRequest.id,
+        headSha: pullRequest.headSha ?? event.headSha ?? "",
+        baseSha: pullRequest.baseSha ?? event.baseSha,
+        triggerType: triggerType as "manual" | "pr_opened" | "pr_reopened" | "pr_synchronized",
+        useAdminDatabase: true,
+      })
+    : null;
+
+  return { installationId: event.installationId, userId: installation.user_id, repositoryId: persistedRepository.id, pullRequestId: persistedPullRequest.id, jobId: job?.id ?? null };
+}
+
+export async function handleGitHubWebhookEvent(event: NormalizedGitHubEvent): Promise<{ ok: boolean; handled: boolean; eventType: string; action?: string; jobId?: string | null }> {
+  if ((event.eventType === "installation" || event.eventType === "installation_repositories") && event.installationId) {
+    const installation = await getGitHubInstallationRecordById(event.installationId);
+    if (!installation) {
+      throw new Error("GITHUB_INSTALLATION_USER_MAPPING_MISSING");
+    }
+    if (event.eventType === "installation") {
+      const nextStatus = event.action === "suspend" ? "suspended" : event.action === "deleted" ? "deleted" : "active";
+      await updateGitHubInstallationStatus(event.installationId, nextStatus);
+    }
+    if (event.eventType === "installation_repositories" || event.action === "created" || event.action === "unsuspend") {
+      await syncInstallationRepositories(installation.user_id, event.installationId);
+    }
     return { ok: true, handled: true, eventType: event.eventType, action: event.action };
   }
 
@@ -169,6 +265,11 @@ export async function handleGitHubWebhookEvent(event: NormalizedGitHubEvent): Pr
       headSha: event.headSha,
       baseSha: event.baseSha,
     });
+
+    if (isAnalysisWebhookAction(event.action)) {
+      const result = await syncAndQueuePullRequest(event);
+      return { ok: true, handled: true, eventType: event.eventType, action: event.action, jobId: result.jobId };
+    }
   }
 
   if (event.eventType === "repository" && event.repositoryFullName) {
@@ -177,21 +278,6 @@ export async function handleGitHubWebhookEvent(event: NormalizedGitHubEvent): Pr
       action: event.action,
       repositoryFullName: event.repositoryFullName,
     });
-  }
-
-  if (event.eventType === "installation" && event.installationId && event.action === "created") {
-    try {
-      await upsertGitHubInstallation({
-        userId: "system",
-        installationId: event.installationId,
-        accountId: (event as { senderLogin?: string | null; installationId?: number | null }).senderLogin ?? null,
-        accountLogin: (event as { senderLogin?: string | null }).senderLogin ?? null,
-        accountType: "User",
-        status: "active",
-      });
-    } catch {
-      // This is intentionally best-effort without an authenticated Surface user bound in the webhook request.
-    }
   }
 
   return { ok: true, handled: true, eventType: event.eventType, action: event.action };

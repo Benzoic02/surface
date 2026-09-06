@@ -121,7 +121,7 @@ export function buildAnalysisJobIdempotencyKey(input: {
   trigger_type: AnalysisJobTriggerType;
   analysis_version?: string;
 }) {
-  return [input.repository_id, input.pull_request_id, input.head_sha, input.analysis_version ?? "v1", input.trigger_type].join(":");
+  return [input.repository_id, input.pull_request_id, input.head_sha, input.analysis_version ?? "v1"].join(":");
 }
 
 export function createAnalysisJob(input: {
