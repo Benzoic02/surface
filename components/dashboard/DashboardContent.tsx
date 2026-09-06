@@ -175,7 +175,7 @@ function AttentionPriorityColumn({
   title: string;
   count: number;
   accent: "critical" | "warning" | "muted";
-  items: Array<{ label: string; path: string; tone: "critical" | "warning" | "muted" }>;
+  items: Array<{ label: string; path: string; href: string; tone: "critical" | "warning" | "muted" }>;
 }) {
   const accentStyles = {
     critical: {
@@ -213,7 +213,7 @@ function AttentionPriorityColumn({
           </div>
         ) : (
           items.map((item, index) => (
-            <div key={`${item.label}-${index}`} className="flex items-start gap-2 rounded-[8px] p-2 transition-colors duration-150 hover:bg-[#202020]">
+            <Link href={item.href} key={`${item.label}-${index}`} className="flex items-start gap-2 rounded-[8px] p-2 transition-colors duration-150 hover:bg-[#202020]">
               <span className={`mt-1.5 h-2 w-2 rounded-full ${accentStyles[item.tone].dot}`} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -226,7 +226,7 @@ function AttentionPriorityColumn({
                 </div>
                 <p className="mt-1 truncate text-[0.75rem] text-content-muted">{item.path}</p>
               </div>
-            </div>
+            </Link>
           ))
         )}
       </div>
@@ -272,12 +272,12 @@ export default function DashboardContent({
     })
     .filter(({ analysis, lifecycleStatus }) => analysis !== null || lifecycleStatus === "queued" || lifecycleStatus === "running" || lifecycleStatus === "failed" || lifecycleStatus === "stale")
     .sort((a, b) => {
-      const leftTime = a.analysis?.analyzedAt ? new Date(a.analysis.analyzedAt).getTime() : Date.now();
-      const rightTime = b.analysis?.analyzedAt ? new Date(b.analysis.analyzedAt).getTime() : Date.now();
+      const leftTime = a.analysis?.analyzedAt ? new Date(a.analysis.analyzedAt).getTime() : 0;
+      const rightTime = b.analysis?.analyzedAt ? new Date(b.analysis.analyzedAt).getTime() : 0;
       return rightTime - leftTime;
     });
 
-  const latestAnalyzed = analyzedEntries[0] ?? null;
+  const latestAnalyzed = analyzedEntries.find(({ item }) => item.state === "open") ?? analyzedEntries[0] ?? null;
   const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
   const analyzedPullRequests = data.pullRequests.filter((item) => analyses[`${item.repositoryFullName}#${item.number}`] !== null && analyses[`${item.repositoryFullName}#${item.number}`] !== undefined);
   const highRiskPullRequests = analyzedPullRequests.filter((item) => {
@@ -326,6 +326,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "critical").map((entry) => ({
         label: entry.label,
         path: entry.path,
+        href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
     },
@@ -336,6 +337,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "warning").map((entry) => ({
         label: entry.label,
         path: entry.path,
+        href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
     },
@@ -346,6 +348,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "muted").slice(0, 8).map((entry) => ({
         label: entry.label,
         path: entry.path,
+        href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
     },
@@ -439,6 +442,17 @@ export default function DashboardContent({
                   <span className="text-content-muted">opened by {latestAnalyzed.item.author ?? "Unknown author"}</span>
                   <span className="text-[#42F5C8]">{latestAnalyzed.analysis!.summary}</span>
                 </div>
+
+                {latestAnalyzed.analysis!.findings.length > 0 ? (
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {latestAnalyzed.analysis!.findings.slice(0, 4).map((finding, index) => (
+                      <div key={`${finding.filePath}-${index}`} className="rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2">
+                        <p className="truncate text-small font-medium text-content-primary">{finding.title}</p>
+                        <p className="mt-1 truncate text-[0.72rem] text-content-muted">{finding.filePath}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </>
           ) : (

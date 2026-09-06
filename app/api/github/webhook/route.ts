@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import {
   handleGitHubWebhookEvent,
   normalizeGitHubEvent,
   saveGitHubWebhookDelivery,
+  updateGitHubWebhookDelivery,
   verifyGitHubWebhookSignature,
 } from "@/lib/github/webhooks";
 
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
   const deliveryResult = await saveGitHubWebhookDelivery({
     deliveryId,
     eventType,
+    action: normalized.action ?? null,
     installationId: normalized.installationId ?? null,
     repositoryId: normalized.repositoryId ?? null,
     repositoryFullName: normalized.repositoryFullName ?? null,
@@ -50,7 +52,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "duplicate", eventType, deliveryId }, { status: 202 });
   }
 
-  await handleGitHubWebhookEvent(normalized);
+  after(async () => {
+    try {
+      const handled = await handleGitHubWebhookEvent(normalized);
+      await updateGitHubWebhookDelivery(deliveryId, "processed", null, handled.jobId);
+    } catch {
+      await updateGitHubWebhookDelivery(deliveryId, "failed", "WEBHOOK_PROCESSING_FAILED");
+    }
+  });
 
   return NextResponse.json({ status: "accepted", eventType, deliveryId }, { status: 202 });
 }

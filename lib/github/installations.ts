@@ -3,7 +3,7 @@ import "server-only";
 import { createPrivateKey, createSign } from "node:crypto";
 
 import { syncRepositoryCatalog } from "@/lib/persistence/sync";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export type GitHubInstallationStatus = "active" | "suspended" | "deleted";
 
@@ -88,6 +88,12 @@ export async function getGitHubAppInstallationDetails(installationId: number) {
     created_at?: string;
     updated_at?: string;
   }>(`https://api.github.com/app/installations/${installationId}`, jwt);
+}
+
+export async function getGitHubAppWebhookConfiguration(): Promise<{ configured: boolean }> {
+  const jwt = createGitHubAppJwt();
+  const configuration = await githubAppRequest<{ url?: string | null }>("https://api.github.com/app/hook/config", jwt);
+  return { configured: typeof configuration.url === "string" && configuration.url.trim().length > 0 };
 }
 
 export async function createGitHubAppInstallationAccessToken(installationId: number): Promise<{ token: string; expires_at: string }> {
@@ -181,6 +187,43 @@ export async function getGitHubInstallationForUser(userId: string, installationI
   return data as GitHubInstallationRecord;
 }
 
+export async function getGitHubInstallationById(installationId: number): Promise<GitHubInstallationRecord | null> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("github_installations")
+    .select("*")
+    .eq("github_installation_id", installationId)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  return data as GitHubInstallationRecord;
+}
+
+export async function getGitHubInstallationRecordById(installationId: number): Promise<GitHubInstallationRecord | null> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("github_installations")
+    .select("*")
+    .eq("github_installation_id", installationId)
+    .maybeSingle();
+  return error || !data ? null : data as GitHubInstallationRecord;
+}
+
+export async function updateGitHubInstallationStatus(installationId: number, status: GitHubInstallationStatus) {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("github_installations")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("github_installation_id", installationId)
+    .select()
+    .maybeSingle();
+  return error || !data ? null : data as GitHubInstallationRecord;
+}
+
 export async function markGitHubInstallationDeleted(userId: string, installationId: number): Promise<GitHubInstallationRecord | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -231,6 +274,7 @@ export async function syncInstallationRepositories(userId: string, installationI
     }));
 
     const result = await syncRepositoryCatalog(userId, repositories, []);
+    await syncInstallationRepositoryLinks(userId, installationId, repositories.map((repository) => ({ id: Number(repository.id), fullName: repository.fullName })));
 
     return {
       ok: true,
@@ -250,6 +294,33 @@ export async function syncInstallationRepositories(userId: string, installationI
       reason: error instanceof Error ? error.message : "github_api_failed",
     };
   }
+}
+
+export async function syncInstallationRepositoryLinks(
+  userId: string,
+  installationId: number,
+  repositories: Array<{ id: number; fullName: string }>,
+) {
+  const admin = createAdminClient();
+  const { data: installationRow } = await admin
+    .from("github_installations")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("github_installation_id", installationId)
+    .maybeSingle();
+  if (!installationRow) throw new Error("GitHub installation row was not found for repository association");
+
+  await admin.from("github_installation_repositories").delete().eq("github_installation_id", installationId);
+  if (repositories.length === 0) return;
+
+  const { error } = await admin.from("github_installation_repositories").insert(repositories.map((repository) => ({
+    installation_id: installationRow.id,
+    user_id: userId,
+    github_installation_id: installationId,
+    github_repository_id: repository.id,
+    repository_full_name: repository.fullName,
+  })));
+  if (error) throw new Error(`GitHub installation repository association failed: ${error.message}`);
 }
 
 export async function completeGitHubAppInstallationForUser(input: {
@@ -291,6 +362,10 @@ export async function completeGitHubAppInstallationForUser(input: {
     language: repository.language,
     contributors: [],
   })), []);
+  await syncInstallationRepositoryLinks(input.userId, input.installationId, repositories.map((repository) => ({
+    id: repository.id,
+    fullName: repository.full_name,
+  })));
 
   return { installation, repositoryCount: repositories.length };
 }

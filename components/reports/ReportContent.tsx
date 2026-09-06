@@ -1,16 +1,9 @@
 ﻿"use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink, FileText, Loader2, ShieldAlert } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink, FileText, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
 import type { SurfaceAnalysisFinding, SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { ReportPageData } from "@/lib/reports/data";
-
-const severityStyles = {
-  critical: "border-red-500/30 bg-red-500/10 text-red-300",
-  high: "border-orange-500/30 bg-orange-500/10 text-orange-300",
-  medium: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  low: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-} as const;
 
 const decisionMeta = {
   must_review: { label: "MUST REVIEW", className: "border-red-500/30 bg-red-500/10 text-red-200" },
@@ -57,6 +50,7 @@ export function buildAttentionSummary(data: ReportPageData) {
 export function ReportContent({ initialData }: { initialData: ReportPageData }) {
   const [analysis, setAnalysis] = useState<SurfaceAnalysisResult | null>(initialData.analysis);
   const [loading, setLoading] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "queued" | "analyzing" | "complete" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
@@ -68,7 +62,8 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
     setError(null);
 
     try {
-      const response = await fetch("/api/analysis", {
+      setSyncStatus("syncing");
+      const response = await fetch("/api/repositories/sync-analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -85,10 +80,18 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
         return;
       }
 
-      const payload = (await response.json()) as SurfaceAnalysisResult;
-      setAnalysis(payload);
+      const payload = (await response.json()) as { status?: string; error?: string; jobId?: string };
+      if (payload.status === "queued") setSyncStatus("queued");
+      if (payload.status === "analyzing") setSyncStatus("analyzing");
+      if (payload.status === "complete") {
+        setSyncStatus("complete");
+        window.location.reload();
+      } else {
+        setAnalysis(payload as SurfaceAnalysisResult);
+      }
     } catch {
       setError("Surface could not complete the analysis. Please try again.");
+      setSyncStatus("failed");
     } finally {
       setLoading(false);
     }
@@ -127,6 +130,15 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={analyze}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-[4px] border border-teal/40 bg-teal/10 px-3 py-2 text-small font-medium text-teal transition hover:bg-teal/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              {loading ? "Syncing" : "Sync & analyze"}
+            </button>
             <a
               href={initialData.pullRequest.url}
               target="_blank"
@@ -310,6 +322,12 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
           </section>
         </>
       )}
+
+      {syncStatus !== "idle" && !loading ? (
+        <p className="text-small text-content-muted" role="status">
+          {syncStatus === "complete" ? "Analysis complete" : syncStatus === "failed" ? "Analysis failed" : syncStatus === "queued" ? "Analysis queued" : "Analyzing"}
+        </p>
+      ) : null}
 
       <section className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
         <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Changed files</p>

@@ -1,7 +1,11 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
+import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
+import { type AuthenticatedGitHubIntegration } from "@/lib/github/service";
 import {
+  getAnalysisJob,
   getAnalysisJobByIdempotencyKey,
   transitionAnalysisJob,
   updateAnalysisJob,
@@ -9,7 +13,6 @@ import {
 import {
   createAnalysisJob,
   type AnalysisJob,
-  type AnalysisJobStatus,
 } from "@/lib/analysis/jobs";
 
 export type AnalysisExecutionResult = {
@@ -19,7 +22,7 @@ export type AnalysisExecutionResult = {
 };
 
 export async function claimNextQueuedAnalysisJob(workerId: string): Promise<AnalysisJob | null> {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
   const { data, error } = await supabase
     .from("analysis_jobs")
@@ -64,6 +67,7 @@ export async function claimNextQueuedAnalysisJob(workerId: string): Promise<Anal
     to: "running",
     userId: job.user_id,
     timestamp: new Date().toISOString(),
+    useAdminDatabase: true,
   });
 
   return {
@@ -73,7 +77,7 @@ export async function claimNextQueuedAnalysisJob(workerId: string): Promise<Anal
 }
 
 export async function recoverExpiredRunningJobs(workerId: string, options?: { leaseTimeoutMs?: number }): Promise<AnalysisJob[]> {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const leaseTimeoutMs = options?.leaseTimeoutMs ?? 15 * 60 * 1000;
   const cutoff = new Date(Date.now() - leaseTimeoutMs).toISOString();
 
@@ -134,6 +138,7 @@ export async function markAnalysisJobCompleted(
       error_code: null,
       error_message_safe: null,
     },
+    useAdminDatabase: true,
   });
 }
 
@@ -153,6 +158,7 @@ export async function markAnalysisJobFailed(
       error_message_safe: error.message,
       attempt_count: Number(job.attempt_count ?? 0) + 1,
     },
+    useAdminDatabase: true,
   });
 }
 
@@ -166,6 +172,66 @@ export async function markAnalysisJobStale(job: AnalysisJob): Promise<AnalysisJo
       error_code: "STALE_HEAD",
       error_message_safe: "The pull request head changed while this analysis was running.",
     },
+    useAdminDatabase: true,
+  });
+}
+
+export async function executeAnalysisJob(job: AnalysisJob): Promise<AnalysisExecutionResult> {
+  const supabase = createAdminClient();
+  const [{ data: pullRequest }, { data: installations }] = await Promise.all([
+    supabase.from("pull_requests").select("number, repositories!inner(owner, name)").eq("id", job.pull_request_id).eq("user_id", job.user_id).maybeSingle(),
+    supabase.from("github_installations").select("github_installation_id").eq("user_id", job.user_id).eq("status", "active").limit(1),
+  ]);
+
+  const repository = Array.isArray(pullRequest?.repositories) ? pullRequest.repositories[0] : pullRequest?.repositories;
+  const installationId = installations?.[0]?.github_installation_id;
+  if (!pullRequest || !repository || typeof pullRequest.number !== "number" || !installationId) {
+    const failed = await markAnalysisJobFailed(job, { code: "JOB_CONTEXT_MISSING", message: "The analysis job is missing repository or installation context." });
+    return { ok: false, job: failed, reason: "JOB_CONTEXT_MISSING" };
+  }
+
+  try {
+    const accessToken = await createGitHubAppInstallationAccessToken(Number(installationId));
+    const integration: AuthenticatedGitHubIntegration = {
+      userId: job.user_id,
+      providerToken: accessToken.token,
+      authMode: "session",
+    };
+    const result = await analyzePullRequestIntelligence(integration, {
+      userId: job.user_id,
+      repositoryOwner: repository.owner,
+      repositoryName: repository.name,
+      pullRequestNumber: pullRequest.number,
+      triggerType: job.trigger_type,
+      headSha: job.head_sha,
+      baseSha: job.base_sha,
+      useAdminDatabase: true,
+    });
+    if (!result.ok) {
+      const failed = await markAnalysisJobFailed(job, { code: `ANALYSIS_${result.error.toUpperCase()}`, message: result.error });
+      return { ok: false, job: failed, reason: result.error };
+    }
+    const completed = await markAnalysisJobCompleted(job, { analysisRunId: result.persisted.ok ? result.persisted.analysisId : null });
+    return { ok: true, job: completed };
+  } catch (error) {
+    const failed = await markAnalysisJobFailed(job, { code: "ANALYSIS_EXECUTION_FAILED", message: error instanceof Error ? error.message : "Analysis execution failed" });
+    return { ok: false, job: failed, reason: "ANALYSIS_EXECUTION_FAILED" };
+  }
+}
+
+export async function getAnalysisJobForExecution(jobId: string, userId: string): Promise<AnalysisJob | null> {
+  return getAnalysisJob({ userId, id: jobId, useAdminDatabase: true });
+}
+
+export async function claimAnalysisJob(jobId: string, userId: string): Promise<AnalysisJob | null> {
+  const job = await getAnalysisJobForExecution(jobId, userId);
+  if (!job || job.status !== "queued") return job;
+  return transitionAnalysisJob({
+    job,
+    to: "running",
+    userId,
+    timestamp: new Date().toISOString(),
+    useAdminDatabase: true,
   });
 }
 
@@ -176,6 +242,7 @@ export async function queueAnalysisForPullRequest(input: {
   headSha: string;
   baseSha?: string | null;
   triggerType: "manual" | "pr_opened" | "pr_synchronized" | "pr_reopened";
+  useAdminDatabase?: boolean;
 }): Promise<AnalysisJob> {
   const job = createAnalysisJob({
     user_id: input.userId,
@@ -195,6 +262,7 @@ export async function queueAnalysisForPullRequest(input: {
     pullRequestId: input.pullRequestId,
     headSha: input.headSha,
     analysisVersion: "v1",
+    useAdminDatabase: input.useAdminDatabase,
     triggerType: input.triggerType,
   });
 
@@ -209,5 +277,6 @@ export async function queueAnalysisForPullRequest(input: {
     pullRequestId: input.pullRequestId,
     headSha: input.headSha,
     analysisVersion: "v1",
+    useAdminDatabase: input.useAdminDatabase,
   });
 }

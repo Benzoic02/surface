@@ -1,5 +1,5 @@
 import type { SurfacePullRequestDetails } from "@/lib/github/types";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
   buildFindingRecord,
 } from "@/lib/analysis/storage";
@@ -67,6 +67,7 @@ export async function saveAnalysisResult({
   pullRequest,
   result,
   files,
+  useAdminDatabase,
 }: {
   userId: string;
   pullRequest: SurfacePullRequestDetails;
@@ -83,6 +84,7 @@ export async function saveAnalysisResult({
     patchAvailable?: boolean;
     patchTruncated?: boolean;
   }>;
+  useAdminDatabase?: boolean;
 }): Promise<PersistedAnalysisResult | { ok: false; error: string }> {
   try {
     const normalizedResult = "pullRequest" in result && "repository" in result && "context" in result && "findings" in result ? result as SurfaceAnalysisResult : canonicalAssessmentToLegacyResult(result as SurfaceAttentionAssessment & { provider?: string; model?: string; analyzedAt?: string; status?: "completed"; summary?: string; findings?: SurfaceAnalysisResult["findings"]; });
@@ -98,10 +100,10 @@ export async function saveAnalysisResult({
       updatedAt: pullRequest.updatedAt,
       openIssuesCount: 0,
       language: null,
-    });
-    const persistedPullRequest = await syncPullRequest(userId, pullRequest, repository.id, files);
+    }, { useAdmin: useAdminDatabase });
+    const persistedPullRequest = await syncPullRequest(userId, pullRequest, repository.id, files, { useAdmin: useAdminDatabase });
     const pullRequestId = persistedPullRequest.id;
-    const supabase = await createClient();
+    const supabase = useAdminDatabase ? createAdminClient() : await createClient();
 
     const analysisRunInsert = await supabase
       .from("analysis_runs")
@@ -120,6 +122,8 @@ export async function saveAnalysisResult({
           failed_at: null,
           error_code: null,
           error_message_safe: null,
+          head_sha: pullRequest.headSha,
+          analysis_version: "v1",
         },
       ])
       .select("id")
@@ -219,7 +223,7 @@ export async function getLatestAnalysisForPullRequest({
 
   const pullRequestQuery = await supabase
     .from("pull_requests")
-    .select("id, number, repository_id")
+    .select("id, number, repository_id, head_sha")
     .eq("repository_id", repositoryQuery.data.id)
     .eq("number", pullRequestNumber)
     .maybeSingle();
@@ -230,9 +234,11 @@ export async function getLatestAnalysisForPullRequest({
 
   const analysisRunQuery = await supabase
     .from("analysis_runs")
-    .select("id, provider, model, status, completed_at, created_at, context_complete, context_file_count")
+    .select("id, provider, model, status, completed_at, created_at, context_complete, context_file_count, head_sha")
     .eq("pull_request_id", pullRequestQuery.data.id)
     .eq("user_id", userId)
+    .eq("status", "completed")
+    .eq("head_sha", pullRequestQuery.data.head_sha)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

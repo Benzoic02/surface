@@ -1,0 +1,145 @@
+
+> surface@0.1.0 lint
+> eslint .
+
+
+C:\Users\neonn\surface\app\api\billing\checkout\route.ts
+  3:46  warning  'BillingInterval' is defined but never used  @typescript-eslint/no-unused-vars
+  3:68  warning  'BillingPlan' is defined but never used      @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\app\api\dev\auth-debug\route.ts
+  25:9  warning  'cookieNames' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\app\api\dev\benchmark\route.ts
+  20:6  warning  'BenchmarkRequest' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\app\api\github\install\route.ts
+  3:27  warning  '_request' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\app\login\page.tsx
+  75:5  warning  Do not use `window.location.assign()` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+C:\Users\neonn\surface\app\reports\page.tsx
+  51:7  error  'pullRequests' is never reassigned. Use 'const' instead  prefer-const
+
+C:\Users\neonn\surface\components\auth\GithubConnect.tsx
+  11:11  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\auth\GithubConnecting.tsx
+  11:11  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\dashboard\DashboardContent.tsx
+   93:3   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  117:10  warning  'AttentionRowCard' is defined but never used                                                                                                                                                                                                                                             @typescript-eslint/no-unused-vars
+  425:19  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  486:15  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\dashboard\TimeAwareGreeting.tsx
+  41:7  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\layout\RepositoryContextSwitcher.tsx
+   75:6  warning  React Hook useEffect has a missing dependency: 'selectRepository'. Either include it or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   react-hooks/exhaustive-deps
+   79:7  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\neonn\surface\components\layout\RepositoryContextSwitcher.tsx:79:7
+  77 |   useEffect(() => {
+  78 |     if (open) {
+> 79 |       setMenuClosing(false);
+     |       ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  80 |       window.requestAnimationFrame(() => {
+  81 |         setMenuVisible(true);
+  82 |         inputRef.current?.focus();  react-hooks/set-state-in-effect
+  123:9  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @next/next/no-img-element
+
+C:\Users\neonn\surface\components\layout\Sidebar.tsx
+  205:9  warning  'handleToggleSidebar' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\components\layout\Topbar.tsx
+   60:6   warning  React Hook useCallback has a missing dependency: 'closeAccountMenu'. Either include it or remove the dependency array                                                                                                                                                                    react-hooks/exhaustive-deps
+   93:13  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  142:19  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  152:19  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\reports\ReportsWorkspace.tsx
+  4:24  warning  'Search' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\components\repositories\RepositoriesContent.tsx
+  306:15  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\search\SearchResults.tsx
+  4:10  warning  'SEARCHABLE_PAGES' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\components\settings\SettingsContent.tsx
+  102:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  108:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  114:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  120:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  126:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  132:5   warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  321:13  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+  570:43  warning  Using `<img>` could result in slower LCP and higher bandwidth. Consider using `<Image />` from `next/image` or a custom image loader to automatically optimize images. This may incur additional usage or cost from your provider. See: https://nextjs.org/docs/messages/no-img-element  @next/next/no-img-element
+
+C:\Users\neonn\surface\components\ui\RepositoryCard.tsx
+  19:3  warning  'url' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\lib\analysis\attention-engine.ts
+    2:68   warning  'PRIORITY_BASE_POINTS' is defined but never used  @typescript-eslint/no-unused-vars
+  161:239  warning  '_index' is defined but never used                @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\lib\analysis\reasoning.ts
+    1:10  warning  'buildSurfaceAttentionResult' is defined but never used  @typescript-eslint/no-unused-vars
+  288:12  warning  '_error' is defined but never used                       @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\lib\analysis\repository-aware.ts
+  1:15  warning  'SurfaceAnalysisFile' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\lib\analytics\dashboard.ts
+  49:3  warning  'options' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\lib\auth\get-current-user.ts
+  18:9  warning  'metadata' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\tests\unit\benchmark.test.ts
+    1:10  warning  'afterEach' is defined but never used  @typescript-eslint/no-unused-vars
+  250:15  warning  'key' is defined but never used        @typescript-eslint/no-unused-vars
+
+C:\Users\neonn\surface\tests\unit\canonical-pipeline.test.ts
+  136:6    error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  141:56   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  142:138  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  143:46   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  144:286  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  145:101  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  146:59   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  147:419  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  148:351  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  152:72   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\neonn\surface\tests\unit\reports-bootstrap.test.ts
+   55:71   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   63:10   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   65:97   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   71:73   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   72:271  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   79:10   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   88:73   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   89:271  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  116:90   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  117:63   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  142:10   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  143:271  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  157:12   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  158:541  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\neonn\surface\tests\unit\review-decision.test.ts
+  26:185  warning  'validationOverrides' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+✖ 68 problems (26 errors, 42 warnings)
+  1 error and 0 warnings potentially fixable with the `--fix` option.
+

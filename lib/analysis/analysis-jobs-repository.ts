@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
   ANALYSIS_JOB_STATUSES,
   assertValidTransition,
@@ -104,6 +104,7 @@ export async function createAnalysisJob({
   pullRequestId,
   headSha,
   analysisVersion,
+  useAdminDatabase,
 }: {
   job?: AnalysisJob;
   userId: string;
@@ -111,8 +112,9 @@ export async function createAnalysisJob({
   pullRequestId: string;
   headSha?: string | null;
   analysisVersion?: string;
+  useAdminDatabase?: boolean;
 }): Promise<AnalysisJob> {
-  const supabase = await createClient();
+  const supabase = useAdminDatabase ? createAdminClient() : await createClient();
   const canonicalJob = job ?? createCanonicalAnalysisJob({
     user_id: userId,
     repository_id: repositoryId,
@@ -138,6 +140,7 @@ export async function createAnalysisJob({
     headSha: headSha ?? canonicalJob.head_sha ?? null,
     analysisVersion: analysisVersion ?? canonicalJob.analysis_version ?? "v1",
     triggerType: canonicalJob.trigger_type,
+    useAdminDatabase,
   });
 
   if (existing) {
@@ -185,6 +188,7 @@ export async function createAnalysisJob({
         headSha: headSha ?? canonicalJob.head_sha ?? null,
         analysisVersion: analysisVersion ?? canonicalJob.analysis_version ?? "v1",
         triggerType: canonicalJob.trigger_type,
+        useAdminDatabase,
       });
       if (deduped) {
         return deduped;
@@ -196,8 +200,8 @@ export async function createAnalysisJob({
   return normalizeAnalysisJobRow(data as AnalysisJobRow);
 }
 
-export async function getAnalysisJob({ userId, id }: { userId: string; id: string }): Promise<AnalysisJob | null> {
-  const supabase = await createClient();
+export async function getAnalysisJob({ userId, id, useAdminDatabase }: { userId: string; id: string; useAdminDatabase?: boolean }): Promise<AnalysisJob | null> {
+  const supabase = useAdminDatabase ? createAdminClient() : await createClient();
   const { data, error } = await supabase
     .from("analysis_jobs")
     .select("*")
@@ -219,6 +223,7 @@ export async function getAnalysisJobByIdempotencyKey({
   headSha,
   analysisVersion,
   triggerType,
+  useAdminDatabase,
 }: {
   userId: string;
   repositoryId: string;
@@ -226,8 +231,9 @@ export async function getAnalysisJobByIdempotencyKey({
   headSha?: string | null;
   analysisVersion?: string;
   triggerType: AnalysisJobTriggerType;
+  useAdminDatabase?: boolean;
 }): Promise<AnalysisJob | null> {
-  const supabase = await createClient();
+  const supabase = useAdminDatabase ? createAdminClient() : await createClient();
   const key = buildAnalysisJobIdempotencyKey({
     repository_id: repositoryId,
     pull_request_id: pullRequestId,
@@ -256,13 +262,15 @@ export async function updateAnalysisJob({
   userId,
   id,
   updates,
+  useAdminDatabase,
 }: {
   userId: string;
   id: string;
   updates: Partial<Pick<AnalysisJob, "status" | "started_at" | "completed_at" | "failed_at" | "stale_at" | "error_code" | "error_message_safe" | "analysis_run_id" | "attempt_count" | "max_attempts" | "priority" | "head_sha" | "base_sha" | "analysis_version">>;
+  useAdminDatabase?: boolean;
 }): Promise<AnalysisJob> {
-  const supabase = await createClient();
-  const existing = await getAnalysisJob({ userId, id });
+  const supabase = useAdminDatabase ? createAdminClient() : await createClient();
+  const existing = await getAnalysisJob({ userId, id, useAdminDatabase });
   if (!existing) {
     throw new Error(`Unknown job: ${id}`);
   }
@@ -301,11 +309,13 @@ export async function transitionAnalysisJob({
   to,
   userId,
   timestamp,
+  useAdminDatabase,
 }: {
   job: AnalysisJob;
   to: AnalysisJobStatus;
   userId: string;
   timestamp?: string;
+  useAdminDatabase?: boolean;
 }): Promise<AnalysisJob> {
   const next = transitionAnalysisJobStatus(job, to, timestamp ?? new Date().toISOString());
   const nextAttemptCount = to === "running" && job.status === "queued" ? Number(job.attempt_count ?? 0) + 1 : Number(next.attempt_count ?? job.attempt_count ?? 0);
@@ -334,6 +344,7 @@ export async function transitionAnalysisJob({
       base_sha: updated.base_sha,
       analysis_version: updated.analysis_version,
     },
+    useAdminDatabase,
   });
 
   return persisted;

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SurfaceChangedFile, SurfacePullRequest, SurfacePullRequestDetails, SurfaceRepository } from "@/lib/github/types";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { buildPullRequestFileRecord, buildRepositoryRecord } from "@/lib/analysis/storage";
 
 export type PersistedRepository = { id: string; full_name: string };
@@ -56,6 +56,8 @@ function pullRequestRecord(userId: string, repositoryId: string, pullRequest: Su
     merged_at: "merged" in pullRequest && details.merged ? pullRequest.updatedAt : null,
     closed_at: pullRequest.closedAt,
     draft: pullRequest.isDraft,
+    head_sha: "headSha" in pullRequest ? details.headSha : null,
+    base_sha: "baseSha" in pullRequest ? details.baseSha : null,
     metadata: "merged" in pullRequest ? {
       isDraft: pullRequest.isDraft,
       createdAt: pullRequest.createdAt,
@@ -68,8 +70,8 @@ function pullRequestRecord(userId: string, repositoryId: string, pullRequest: Su
   };
 }
 
-export async function syncRepository(userId: string, repository: SurfaceRepository): Promise<PersistedRepository> {
-  const supabase = await createClient();
+export async function syncRepository(userId: string, repository: SurfaceRepository, options?: { useAdmin?: boolean }): Promise<PersistedRepository> {
+  const supabase = options?.useAdmin ? createAdminClient() : await createClient();
   const record = buildRepositoryRecord({
       userId,
       githubRepositoryId: repositoryExternalId(repository),
@@ -111,9 +113,10 @@ export async function syncPullRequest(
   pullRequest: SurfacePullRequest | SurfacePullRequestDetails,
   repositoryId?: string,
   files?: SyncFile[] | SurfaceChangedFile[],
+  options?: { useAdmin?: boolean },
 ): Promise<PersistedPullRequest> {
-  const supabase = await createClient();
-  const persistedRepositoryId = repositoryId ?? (await findRepositoryId(userId, pullRequest.repositoryFullName));
+  const supabase = options?.useAdmin ? createAdminClient() : await createClient();
+  const persistedRepositoryId = repositoryId ?? (await findRepositoryId(userId, pullRequest.repositoryFullName, options));
 
   if (!persistedRepositoryId) {
     throw new Error("Repository must be persisted before its pull request");
@@ -146,8 +149,8 @@ export async function syncPullRequest(
   return data;
 }
 
-async function findRepositoryId(userId: string, fullName: string) {
-  const supabase = await createClient();
+async function findRepositoryId(userId: string, fullName: string, options?: { useAdmin?: boolean }) {
+  const supabase = options?.useAdmin ? createAdminClient() : await createClient();
   const { data, error } = await supabase
     .from("repositories")
     .select("id")

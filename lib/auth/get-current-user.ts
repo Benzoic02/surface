@@ -5,6 +5,9 @@ export type AuthenticatedUser = {
   id: string;
   email: string | null;
   displayName: string;
+  companyName: string | null;
+  workRole: string | null;
+  workEmail: string | null;
   username: string | null;
   avatarUrl: string | null;
   provider: string | null;
@@ -46,8 +49,19 @@ function getMetadataValue(user: Pick<User, "user_metadata">, keys: string[]) {
   return null;
 }
 
-async function getProfileDisplayName(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
-  const { data, error } = await supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle();
+type ProfileDetails = {
+  display_name: string | null;
+  company_name: string | null;
+  work_role: string | null;
+  work_email: string | null;
+};
+
+async function getProfileDetails(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("display_name, company_name, work_role, work_email")
+    .eq("id", userId)
+    .maybeSingle();
 
   if (error) {
     if (error.code === "PGRST116") {
@@ -57,10 +71,10 @@ async function getProfileDisplayName(supabase: Awaited<ReturnType<typeof createC
     return null;
   }
 
-  return data?.display_name ?? null;
+  return (data as ProfileDetails | null) ?? null;
 }
 
-export function normalizeUser(user: User | null | undefined, profileDisplayName?: string | null): AuthenticatedUser | null {
+export function normalizeUser(user: User | null | undefined, profile?: ProfileDetails | null): AuthenticatedUser | null {
   if (!user) {
     return null;
   }
@@ -70,7 +84,7 @@ export function normalizeUser(user: User | null | undefined, profileDisplayName?
   const username =
     getMetadataValue(user, ["user_name", "login", "preferred_username", "username"]) ??
     (email ? email.split("@")[0] : null);
-  const displayName = resolveDisplayName(user, profileDisplayName) ?? username ?? (email ? email.split("@")[0] : "User");
+  const displayName = resolveDisplayName(user, profile?.display_name) ?? username ?? (email ? email.split("@")[0] : "User");
   const avatarUrl =
     getMetadataValue(user, ["avatar_url", "picture", "avatar"]) ??
     null;
@@ -82,6 +96,9 @@ export function normalizeUser(user: User | null | undefined, profileDisplayName?
     id: user.id,
     email,
     displayName,
+    companyName: profile?.company_name ?? null,
+    workRole: profile?.work_role ?? null,
+    workEmail: profile?.work_email ?? null,
     username,
     avatarUrl,
     provider,
@@ -97,7 +114,7 @@ export async function getCurrentUser() {
     return { user: null, error };
   }
 
-  const profileDisplayName = await getProfileDisplayName(supabase, data.user.id);
+  const profile = await getProfileDetails(supabase, data.user.id);
 
-  return { user: normalizeUser(data.user, profileDisplayName), error: null };
+  return { user: normalizeUser(data.user, profile), error: null };
 }
