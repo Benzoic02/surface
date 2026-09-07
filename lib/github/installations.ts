@@ -90,10 +90,10 @@ export async function getGitHubAppInstallationDetails(installationId: number) {
   }>(`https://api.github.com/app/installations/${installationId}`, jwt);
 }
 
-export async function getGitHubAppWebhookConfiguration(): Promise<{ configured: boolean }> {
+export async function getGitHubAppWebhookConfiguration(): Promise<{ configured: boolean; url: string | null }> {
   const jwt = createGitHubAppJwt();
   const configuration = await githubAppRequest<{ url?: string | null }>("https://api.github.com/app/hook/config", jwt);
-  return { configured: typeof configuration.url === "string" && configuration.url.trim().length > 0 };
+  return { configured: typeof configuration.url === "string" && configuration.url.trim().length > 0, url: configuration.url ?? null };
 }
 
 export async function createGitHubAppInstallationAccessToken(installationId: number): Promise<{ token: string; expires_at: string }> {

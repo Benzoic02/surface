@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
-import { normalizeAppOrigin } from '@/lib/url/origin'
+import { getAppOrigin } from '@/lib/url/origin'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
-  const canonicalOrigin = normalizeAppOrigin(origin)
+  const canonicalOrigin = getAppOrigin(origin)
   const code = searchParams.get('code')
 
   if (process.env.NODE_ENV !== 'production') {

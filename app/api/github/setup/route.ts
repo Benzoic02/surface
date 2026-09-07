@@ -79,7 +79,10 @@ export async function GET(request: Request) {
       type: installationDetails.type ?? null,
     } : null);
     const accessTokenResponse = await githubJson<{ token?: string }>(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: "POST" });
-    const installationToken = typeof accessTokenResponse.token === "string" ? accessTokenResponse.token : `installation-token-${installationId}`;
+    if (typeof accessTokenResponse.token !== "string" || accessTokenResponse.token.length === 0) {
+      throw new Error("GitHub installation access token was not returned");
+    }
+    const installationToken = accessTokenResponse.token;
     const repositoriesResponse = await githubJson<{ repositories?: Array<{ id: number; name: string; full_name: string; description: string | null; private: boolean; default_branch: string | null; html_url: string; updated_at: string; open_issues_count: number; language: string | null; owner?: { login?: string } | null }> }>(`https://api.github.com/installation/repositories?per_page=100`, installationToken);
 
     const repositorySelection = installationDetails.repository_selection === "all" || installationDetails.repository_selection === "selected"
