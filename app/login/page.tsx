@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { GitHubConnecting } from "@/components/auth/GithubConnecting";
@@ -23,6 +23,7 @@ type AuthState = (typeof STATES)[keyof typeof STATES];
 export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
+  const loginInFlight = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -50,6 +51,11 @@ export default function LoginPage() {
   }, [router]);
 
   const handleGitHubLogin = useCallback(async () => {
+    if (loginInFlight.current) {
+      return;
+    }
+
+    loginInFlight.current = true;
     setAuthState(STATES.connecting);
 
     try {
@@ -68,6 +74,8 @@ export default function LoginPage() {
       }
     } catch {
       setAuthState(STATES.error);
+    } finally {
+      loginInFlight.current = false;
     }
   }, []);
 
