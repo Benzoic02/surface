@@ -107,14 +107,21 @@ export function normalizeUser(user: User | null | undefined, profile?: ProfileDe
 }
 
 export async function getCurrentUser() {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getUser();
 
-  if (error || !data.user) {
-    return { user: null, error };
+    if (error || !data.user) {
+      return { user: null, error };
+    }
+
+    const profile = await getProfileDetails(supabase, data.user.id);
+
+    return { user: normalizeUser(data.user, profile), error: null };
+  } catch (error) {
+    return {
+      user: null,
+      error: error instanceof Error ? error : new Error("Unable to resolve the current user"),
+    };
   }
-
-  const profile = await getProfileDetails(supabase, data.user.id);
-
-  return { user: normalizeUser(data.user, profile), error: null };
 }

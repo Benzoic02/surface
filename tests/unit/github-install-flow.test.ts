@@ -56,15 +56,6 @@ describe("GitHub App installation flow", () => {
       .mockResolvedValueOnce({
         ok: true,
         json: vi.fn().mockResolvedValue({
-          id: 123,
-          account: { login: "octocat", type: "User", id: 999 },
-          permissions: { contents: "read" },
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          installation: { id: 123 },
           token: "installation-token",
         }),
       })

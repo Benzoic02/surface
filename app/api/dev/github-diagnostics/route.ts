@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { runProductionConnectivityDiagnostics } from "@/lib/diagnostics/production";
 import { getConnectionDiagnosticStates } from "@/lib/github/connection-diagnostics";
 
 function hasDiagnosticAccess(user: { id: string; app_metadata?: Record<string, unknown> | null }) {
@@ -9,11 +10,14 @@ function hasDiagnosticAccess(user: { id: string; app_metadata?: Record<string, u
   return configured.includes(user.id) || user.app_metadata?.role === "admin";
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await createClient();
   const { data: userData } = await session.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   if (!hasDiagnosticAccess(userData.user)) return NextResponse.json({ error: "diagnostics_not_available" }, { status: 403 });
+
+  const requestOrigin = new URL(request.url).origin;
+  const production = await runProductionConnectivityDiagnostics({ userId: userData.user.id, origin: requestOrigin });
 
   const admin = createAdminClient();
   const userId = userData.user.id;
@@ -45,6 +49,7 @@ export async function GET() {
   });
 
   return NextResponse.json({
+    production,
     authenticated_user: { id: userId, email: userData.user.email ?? null },
     state_codes: states,
     github_installation: installation ? { exists: true, installation_id: String(installation.github_installation_id), status: installation.status, github_account: installation.github_account_login, account_type: installation.github_account_type, repository_selection: installation.repository_selection } : { exists: false },
