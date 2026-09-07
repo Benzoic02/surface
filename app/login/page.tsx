@@ -10,6 +10,8 @@ import { GitHubReady } from "@/components/auth/GitHubReady";
 import { createClient } from "@/lib/supabase/client";
 import { getAppOrigin } from "@/lib/url/origin";
 
+export const dynamic = "force-dynamic";
+
 const STATES = {
   login: "login",
   connecting: "connecting",
@@ -29,17 +31,20 @@ export default function LoginPage() {
     let isMounted = true;
 
     const redirectIfSignedIn = async () => {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-      if (!isMounted) {
-        return;
-      }
+        if (!isMounted) {
+          return;
+        }
 
-      if (session) {
-        router.replace("/dashboard");
+        if (session) {
+          router.replace("/dashboard");
+        }
+      } catch {
       }
     };
 
