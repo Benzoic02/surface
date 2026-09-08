@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { GitHubConnecting } from "@/components/auth/GithubConnecting";
@@ -9,6 +9,8 @@ import { GitHubError } from "@/components/auth/GithubError";
 import { GitHubReady } from "@/components/auth/GitHubReady";
 import { createClient } from "@/lib/supabase/client";
 import { getAppOrigin } from "@/lib/url/origin";
+
+export const dynamic = "force-dynamic";
 
 const STATES = {
   login: "login",
@@ -23,22 +25,26 @@ type AuthState = (typeof STATES)[keyof typeof STATES];
 export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
+  const loginInFlight = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
 
     const redirectIfSignedIn = async () => {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-      if (!isMounted) {
-        return;
-      }
+        if (!isMounted) {
+          return;
+        }
 
-      if (session) {
-        router.replace("/dashboard");
+        if (session) {
+          router.replace("/dashboard");
+        }
+      } catch {
       }
     };
 
@@ -50,6 +56,11 @@ export default function LoginPage() {
   }, [router]);
 
   const handleGitHubLogin = useCallback(async () => {
+    if (loginInFlight.current) {
+      return;
+    }
+
+    loginInFlight.current = true;
     setAuthState(STATES.connecting);
 
     try {
@@ -68,6 +79,8 @@ export default function LoginPage() {
       }
     } catch {
       setAuthState(STATES.error);
+    } finally {
+      loginInFlight.current = false;
     }
   }, []);
 

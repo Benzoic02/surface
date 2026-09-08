@@ -14,7 +14,7 @@ export function GitHubButton({
     <button
       type="button"
       className={cn(
-        "inline-flex w-full items-center justify-center gap-2 rounded-[4px] border border-transparent bg-teal px-3 py-2 text-sm font-semibold text-black transition duration-150 hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex w-full items-center justify-center gap-2 rounded-[4px] border border-transparent bg-teal px-3 py-2 text-sm font-semibold text-black transition duration-150 hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:cursor-not-allowed disabled:opacity-60",
         className,
       )}
       {...props}
