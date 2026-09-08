@@ -56,10 +56,10 @@ function mapPullRequests(items: SurfacePullRequest[]): SearchPullRequest[] {
 async function fetchGitHubData(
   integration: AuthenticatedGitHubIntegration,
 ): Promise<AuthenticatedGitHubData> {
-  const githubUser = await getCurrentGitHubUser(integration);
+  const githubLogin = integration.githubLogin ?? (await getCurrentGitHubUser(integration)).login;
   const [repositories, pullRequests] = await Promise.all([
     getRepositories(integration),
-    getPullRequests(integration, githubUser.login),
+    getPullRequests(integration, githubLogin),
   ]);
 
   try {

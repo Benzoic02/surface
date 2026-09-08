@@ -50,10 +50,13 @@ async function getRepositoryContributors(
 export async function getRepositories(
   integration: AuthenticatedGitHubIntegration,
 ): Promise<SurfaceRepository[]> {
-  const repositories = await githubJson<GitHubRepositoryResponse[]>(
+  const response = await githubJson<GitHubRepositoryResponse[] | { repositories?: GitHubRepositoryResponse[] }>(
     integration,
-    "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member",
+    integration.githubLogin
+      ? "https://api.github.com/installation/repositories?per_page=100"
+      : "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member",
   );
+  const repositories = Array.isArray(response) ? response : response.repositories ?? [];
 
   if (!Array.isArray(repositories)) {
     throw new Error("GitHub returned an invalid repository response");

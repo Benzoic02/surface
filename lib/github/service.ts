@@ -1,10 +1,12 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
 
 export type AuthenticatedGitHubIntegration = {
   userId: string;
   providerToken?: string | null;
+  githubLogin?: string | null;
   authMode?: "session" | "benchmark-token" | "public";
 };
 
@@ -74,17 +76,41 @@ export async function getAuthenticatedGitHubIntegration(): Promise<Authenticated
   const { data: sessionData } = await supabase.auth.getSession();
   const providerToken = sessionData.session?.provider_token ?? null;
 
-  if (!providerToken) {
-    return { ok: false, reason: "no_token" };
+  if (providerToken) {
+    return {
+      ok: true,
+      integration: {
+        userId: userData.user.id,
+        providerToken,
+      },
+    };
   }
 
-  return {
-    ok: true,
-    integration: {
-      userId: userData.user.id,
-      providerToken,
-    },
-  };
+  try {
+    const { data: installation } = await supabase
+      .from("github_installations")
+      .select("github_installation_id, github_account_login")
+      .eq("user_id", userData.user.id)
+      .eq("status", "active")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (installation?.github_installation_id) {
+      const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
+      return {
+        ok: true,
+        integration: {
+          userId: userData.user.id,
+          providerToken: accessToken.token,
+          githubLogin: installation.github_account_login ?? null,
+        },
+      };
+    }
+  } catch {
+  }
+
+  return { ok: false, reason: "no_token" };
 }
 
 export async function githubJson<T>(
