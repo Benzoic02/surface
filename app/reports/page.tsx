@@ -6,7 +6,7 @@ import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
 import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
-import { bootstrapRecentSurfacePullRequests, resolveSurfaceRepository } from "@/lib/reports/bootstrap";
+import { bootstrapLatestRelevantPullRequest } from "@/lib/reports/bootstrap";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
 
 type Decision = "must_review" | "review" | "skim" | "ignore";
@@ -48,23 +48,28 @@ export default async function ReportsPage({
     githubResult.ok ? githubResult.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
     requestedRepositoryValue,
   );
-  const pullRequests = context.data.pullRequests;
-
   const integrationResult = await getAuthenticatedGitHubIntegration();
+  let latestBootstrap = null;
   if (integrationResult.ok) {
-    const surfaceRepository = await resolveSurfaceRepository(integrationResult.integration).catch(() => null);
-    if (surfaceRepository) {
-      try {
-        await bootstrapRecentSurfacePullRequests(integrationResult.integration, surfaceRepository, 3);
-      } catch (error) {
-        console.warn("Surface reports bootstrap failed", {
-          userId: integrationResult.integration.userId,
-          repository: surfaceRepository.fullName,
-          error: error instanceof Error ? error.message : "unknown_error",
-        });
-      }
+    try {
+      latestBootstrap = await bootstrapLatestRelevantPullRequest(
+        integrationResult.integration,
+        context.selectedRepository,
+      );
+    } catch (error) {
+      console.warn("Surface reports bootstrap failed", {
+        userId: integrationResult.integration.userId,
+        error: error instanceof Error ? error.message : "unknown_error",
+      });
     }
   }
+
+  const latestPullRequest = latestBootstrap?.pullRequest;
+  const pullRequests = latestPullRequest && !context.data.pullRequests.some(
+    (pullRequest) => pullRequest.repositoryFullName === latestPullRequest.repositoryFullName && pullRequest.number === latestPullRequest.number,
+  )
+    ? [...context.data.pullRequests, latestPullRequest]
+    : context.data.pullRequests;
 
   const records = await Promise.all(
     pullRequests.map(async (pullRequest) => {

@@ -4,6 +4,8 @@ import { syncAndQueuePullRequest } from "@/lib/github/webhooks";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { claimAnalysisJob, executeAnalysisJob } from "@/lib/analysis/worker";
 import { createGitHubAppInstallationAccessToken, getGitHubAppInstallationRepositories } from "@/lib/github/installations";
+import { GitHubApiError } from "@/lib/github/service";
+import { createAnalysisTraceId, logAnalysisEvent } from "@/lib/analysis/trace";
 
 function parseInput(value: unknown) {
   if (!value || typeof value !== "object") return null;
@@ -17,39 +19,44 @@ function parseInput(value: unknown) {
 }
 
 export async function POST(request: Request) {
+  const traceId = createAnalysisTraceId();
+  let stage = "request";
   let input: ReturnType<typeof parseInput>;
   try {
     input = parseInput(await request.json());
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
-  if (!input) return NextResponse.json({ error: "owner, repository, and a positive number are required" }, { status: 400 });
-
-  const sessionClient = await createClient();
-  const { data: userData } = await sessionClient.auth.getUser();
-  if (!userData.user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-
-  const fullName = `${input.owner}/${input.repository}`;
-  const admin = createAdminClient();
-  const { data: installations } = await admin
-    .from("github_installations")
-    .select("github_installation_id")
-    .eq("user_id", userData.user.id)
-    .eq("status", "active");
-
-  let installationId: number | null = null;
-  for (const installation of installations ?? []) {
-    const token = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
-    const repositories = await getGitHubAppInstallationRepositories(Number(installation.github_installation_id), token.token);
-    if ((repositories.repositories ?? []).some((repository) => repository.full_name === fullName)) {
-      installationId = Number(installation.github_installation_id);
-      break;
-    }
-  }
-
-  if (!installationId) return NextResponse.json({ error: "repository_not_accessible_by_surface_installation" }, { status: 403 });
+  if (!input) return NextResponse.json({ error: "INVALID_REQUEST", traceId }, { status: 400 });
 
   try {
+    stage = "authorization";
+    const sessionClient = await createClient();
+    const { data: userData } = await sessionClient.auth.getUser();
+    if (!userData.user) return NextResponse.json({ error: "AUTHENTICATION_REQUIRED", traceId }, { status: 401 });
+
+    const fullName = `${input.owner}/${input.repository}`;
+    const admin = createAdminClient();
+    const { data: installations } = await admin
+      .from("github_installations")
+      .select("github_installation_id")
+      .eq("user_id", userData.user.id)
+      .eq("status", "active");
+
+    let installationId: number | null = null;
+    for (const installation of installations ?? []) {
+      const token = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
+      const repositories = await getGitHubAppInstallationRepositories(Number(installation.github_installation_id), token.token);
+      if ((repositories.repositories ?? []).some((repository) => repository.full_name === fullName)) {
+        installationId = Number(installation.github_installation_id);
+        break;
+      }
+    }
+
+    if (!installationId) return NextResponse.json({ error: "GITHUB_PERMISSION_DENIED", traceId }, { status: 403 });
+
+    stage = "ingestion";
+    logAnalysisEvent("analysis.start", { traceId, owner: input.owner, repository: input.repository, pullNumber: input.number, stage: "ingestion" });
     const ingestion = await syncAndQueuePullRequest({
       eventType: "manual",
       action: "manual",
@@ -59,18 +66,38 @@ export async function POST(request: Request) {
       repositoryName: input.repository,
       pullRequestNumber: input.number,
     });
-    if (!ingestion.jobId) return NextResponse.json({ error: "analysis_job_not_created" }, { status: 500 });
+    if (!ingestion.jobId) return NextResponse.json({ error: "JOB_FAILED", traceId }, { status: 500 });
+    stage = "claim";
     const claimed = await claimAnalysisJob(ingestion.jobId, userData.user.id);
-    if (!claimed) return NextResponse.json({ error: "analysis_job_not_found", jobId: ingestion.jobId }, { status: 500 });
-    if (claimed.status === "completed") return NextResponse.json({ status: "complete", jobId: claimed.id });
+    if (!claimed) return NextResponse.json({ error: "JOB_FAILED", traceId, jobId: ingestion.jobId }, { status: 500 });
+    if (claimed.status === "completed") return NextResponse.json({ status: "complete", jobId: claimed.id, traceId });
 
-    const result = await executeAnalysisJob(claimed);
+    stage = "execution";
+    const result = await executeAnalysisJob(claimed, { traceId });
+    const allowedFailureCodes = new Set([
+      "JOB_CONTEXT_MISSING",
+      "ANALYSIS_INCOMPLETE_CONTEXT",
+      "ANALYSIS_ANALYSIS_PERSISTENCE_FAILED",
+      "ANALYSIS_GITHUB_REQUEST_FAILED",
+      "ANALYSIS_PULL_REQUEST_NOT_FOUND",
+      "ANALYSIS_EXECUTION_FAILED",
+    ]);
+    const safeError = result.ok ? null : result.reason && allowedFailureCodes.has(result.reason)
+      ? result.reason
+      : "ANALYSIS_EXECUTION_FAILED";
     return NextResponse.json({
       status: result.ok ? "complete" : result.job?.status ?? "failed",
       jobId: result.job?.id ?? claimed.id,
-      error: result.reason ?? null,
+      error: safeError,
+      message: result.ok ? null : `Analysis failed: ${safeError}.`,
+      traceId,
     }, { status: result.ok ? 200 : 502 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "sync_and_analyze_failed" }, { status: 502 });
+    const status = error instanceof GitHubApiError ? (error.status === 401 || error.status === 403 || error.status === 404 ? error.status : 502) : 502;
+    const category = error instanceof GitHubApiError
+      ? error.status === 401 ? "GITHUB_AUTHENTICATION_FAILED" : error.status === 403 ? "GITHUB_PERMISSION_DENIED" : error.status === 404 ? "GITHUB_PR_NOT_FOUND" : "GITHUB_CONTEXT_FAILED"
+      : "INTERNAL_ERROR";
+    logAnalysisEvent("analysis.failed", { traceId, owner: input.owner, repository: input.repository, pullNumber: input.number, stage, category });
+    return NextResponse.json({ error: category, message: "Surface could not complete the analysis.", traceId }, { status });
   }
 }

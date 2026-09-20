@@ -1,165 +1,67 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import {
-  resolveSurfaceRepository,
-  selectRecentSurfacePullRequests,
-  bootstrapRecentSurfacePullRequests,
-} from "@/lib/reports/bootstrap";
-import { getCurrentGitHubUser, githubJson } from "@/lib/github/service";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bootstrapLatestRelevantPullRequest, getLatestRelevantPullRequest } from "@/lib/reports/bootstrap";
+import { githubJson } from "@/lib/github/service";
 import { getRepositories } from "@/lib/repositories/service";
-import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
-import { syncRepository, syncPullRequest } from "@/lib/persistence/sync";
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
-import { getAnalysisJobByIdempotencyKey } from "@/lib/analysis/analysis-jobs-repository";
+import { syncRepository, syncPullRequest } from "@/lib/persistence/sync";
+import { queueAnalysisForPullRequest } from "@/lib/analysis/worker";
+import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 
-vi.mock("@/lib/github/service", () => ({
-  githubJson: vi.fn(),
-  getCurrentGitHubUser: vi.fn(),
-}));
-
-vi.mock("@/lib/repositories/service", () => ({
-  getRepositories: vi.fn(),
-}));
-
-vi.mock("@/lib/persistence/sync", () => ({
-  syncRepository: vi.fn(),
-  syncPullRequest: vi.fn(),
-}));
-
-vi.mock("@/lib/pull-requests/service", () => ({
-  getPullRequest: vi.fn(),
-  getPullRequestFiles: vi.fn(),
-}));
-
-vi.mock("@/lib/analysis/pipeline", () => ({
-  analyzePullRequestIntelligence: vi.fn(),
-}));
-
-vi.mock("@/lib/analysis/analysis-jobs-repository", () => ({
-  getAnalysisJobByIdempotencyKey: vi.fn(),
-}));
-vi.mock("@/lib/billing/entitlements", () => ({ claimMonitoredPullRequest: vi.fn().mockResolvedValue({ ok: true, reason: null }) }));
+vi.mock("@/lib/github/service", () => ({ githubJson: vi.fn() }));
+vi.mock("@/lib/repositories/service", () => ({ getRepositories: vi.fn() }));
+vi.mock("@/lib/pull-requests/service", () => ({ getPullRequest: vi.fn(), getPullRequestFiles: vi.fn() }));
+vi.mock("@/lib/persistence/sync", () => ({ syncRepository: vi.fn(), syncPullRequest: vi.fn() }));
+vi.mock("@/lib/analysis/worker", () => ({ queueAnalysisForPullRequest: vi.fn() }));
+vi.mock("@/lib/analysis/repository", () => ({ getLatestAnalysisForPullRequest: vi.fn() }));
+vi.mock("@/lib/billing/entitlements", () => ({ claimMonitoredPullRequest: vi.fn().mockResolvedValue({ ok: true }) }));
 
 const mockedGithubJson = vi.mocked(githubJson);
-const mockedCurrentGitHubUser = vi.mocked(getCurrentGitHubUser);
 const mockedRepositories = vi.mocked(getRepositories);
-const mockedSyncRepository = vi.mocked(syncRepository);
-const mockedSyncPullRequest = vi.mocked(syncPullRequest);
 const mockedPullRequest = vi.mocked(getPullRequest);
 const mockedPullRequestFiles = vi.mocked(getPullRequestFiles);
-const mockedAnalyze = vi.mocked(analyzePullRequestIntelligence);
-const mockedGetAnalysisJobByIdempotencyKey = vi.mocked(getAnalysisJobByIdempotencyKey);
+const mockedSyncRepository = vi.mocked(syncRepository);
+const mockedSyncPullRequest = vi.mocked(syncPullRequest);
+const mockedQueue = vi.mocked(queueAnalysisForPullRequest);
+const mockedLatestAnalysis = vi.mocked(getLatestAnalysisForPullRequest);
 
-describe("report bootstrap", () => {
+const repo = (id: string, fullName: string) => {
+  const [owner, name] = fullName.split("/");
+  return { id, owner, name, fullName, description: null, isPrivate: true, defaultBranch: "main", url: `https://github.com/${fullName}`, updatedAt: "2026-09-01T00:00:00Z", openIssuesCount: 0, language: "TypeScript" };
+};
+
+describe("latest PR bootstrap", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedCurrentGitHubUser.mockResolvedValue({ login: "octocat" } as any);
+    mockedLatestAnalysis.mockResolvedValue(null);
   });
 
-  it("resolves only the connected surface repository", async () => {
-    mockedRepositories.mockResolvedValue([
-      { id: "1", owner: "octocat", name: "dashboard", fullName: "octocat/dashboard", description: null, isPrivate: false, defaultBranch: "main", url: "https://github.com/octocat/dashboard", updatedAt: "2026-09-01T00:00:00Z", openIssuesCount: 0, language: null },
-      { id: "2", owner: "octocat", name: "surface", fullName: "octocat/surface", description: "Surface", isPrivate: false, defaultBranch: "main", url: "https://github.com/octocat/surface", updatedAt: "2026-09-02T00:00:00Z", openIssuesCount: 0, language: null },
-      { id: "3", owner: "other-user", name: "surface", fullName: "other-user/surface", description: "Another surface", isPrivate: false, defaultBranch: "main", url: "https://github.com/other-user/surface", updatedAt: "2026-09-03T00:00:00Z", openIssuesCount: 0, language: null },
-    ] as any);
-
-    const repo = await resolveSurfaceRepository({ userId: "user-1", providerToken: "token" } as any);
-
-    expect(repo).toMatchObject({ fullName: "octocat/surface" });
-  });
-
-  it("selects exactly the 3 most recently updated PRs from the surface repo", async () => {
-    const integration = { userId: "user-1", providerToken: "token" } as any;
-    const repo = { id: "2", owner: "octocat", name: "surface", fullName: "octocat/surface", description: null, isPrivate: false, defaultBranch: "main", url: "https://github.com/octocat/surface", updatedAt: "2026-09-03T00:00:00Z", openIssuesCount: 0, language: null } as any;
-
-    mockedGithubJson.mockResolvedValue([
-      { number: 10, title: "oldest", updated_at: "2026-08-11T00:00:00Z" },
-      { number: 11, title: "newest", updated_at: "2026-09-03T00:00:00Z" },
-      { number: 12, title: "middle", updated_at: "2026-09-02T00:00:00Z" },
-      { number: 13, title: "very new", updated_at: "2026-09-04T00:00:00Z" },
-    ] as any);
-
-    const result = await selectRecentSurfacePullRequests(integration, repo);
-
-    expect(result.map((pr) => pr.number)).toEqual([13, 11, 12]);
-    expect(result).toHaveLength(3);
-  });
-
-  it("does not create duplicate analyses for the same repo, PR, head SHA, and analysis version", async () => {
-    const integration = { userId: "user-1", providerToken: "token" } as any;
-    const repo = { id: "2", owner: "octocat", name: "surface", fullName: "octocat/surface", description: null, isPrivate: false, defaultBranch: "main", url: "https://github.com/octocat/surface", updatedAt: "2026-09-03T00:00:00Z", openIssuesCount: 0, language: null } as any;
-
+  it("selects the newest open PR by creation time across installation repositories", async () => {
+    mockedRepositories.mockResolvedValue([repo("1", "acme/api"), repo("2", "acme/web")] as never);
     mockedGithubJson.mockImplementation(async (_integration, url: string) => {
-      if (url.includes("/pulls?state=all")) {
-        return [{ number: 42, title: "auth fix", updated_at: "2026-09-03T00:00:00Z" }];
-      }
-      return {
-        id: 42,
-        number: 42,
-        title: "auth fix",
-        body: "body",
-        state: "open",
-        html_url: "https://github.com/octocat/surface/pull/42",
-        user: { login: "octocat" },
-        created_at: "2026-09-01T00:00:00Z",
-        updated_at: "2026-09-03T00:00:00Z",
-        closed_at: null,
-        merged_at: null,
-        labels: [],
-        base: { ref: "main", sha: "base-sha" },
-        head: { ref: "feature/auth", sha: "sha-1" },
-        additions: 10,
-        deletions: 1,
-        changed_files: 1,
-        repository: { full_name: repo.fullName },
-      };
+      if (url.includes("acme/api")) return [{ number: 4, created_at: "2026-09-02T00:00:00Z", updated_at: "2026-09-04T00:00:00Z", head: { sha: "api-head" } }];
+      return [{ number: 9, created_at: "2026-09-03T00:00:00Z", updated_at: "2026-09-03T00:00:00Z", head: { sha: "web-head" } }];
     });
-    mockedSyncRepository.mockResolvedValue({ id: "repo-1", full_name: repo.fullName } as any);
-    mockedSyncPullRequest.mockResolvedValue({ id: "pr-1" } as any);
-    mockedPullRequest.mockResolvedValue({
-      id: "42",
-      number: 42,
-      title: "auth fix",
-      body: "body",
-      repositoryOwner: repo.owner,
-      repositoryName: repo.name,
-      repositoryFullName: repo.fullName,
-      author: "octocat",
-      state: "open",
-      isDraft: false,
-      createdAt: "2026-09-01T00:00:00Z",
-      updatedAt: "2026-09-03T00:00:00Z",
-      closedAt: null,
-      url: "https://github.com/octocat/surface/pull/42",
-      labels: [],
-      merged: false,
-      baseBranch: "main",
-      headBranch: "feature/auth",
-      baseSha: "base-sha",
-      headSha: "sha-1",
-      additions: 10,
-      deletions: 1,
-      changedFiles: 1,
-    } as any);
-    mockedPullRequestFiles.mockResolvedValue({ files: [{ path: "src/auth.ts", status: "modified", additions: 1, deletions: 0, changes: 1, patch: "patch", previousFilename: null, isBinary: false }], pagination: { pagesFetched: 1, filesFetched: 1, truncated: false } } as any);
-    mockedGetAnalysisJobByIdempotencyKey
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: "job-1",
-        user_id: "user-1",
-        repository_id: "repo-1",
-        pull_request_id: "pr-1",
-        trigger_type: "manual",
-        status: "completed",
-        requested_at: "2026-09-03T00:00:00Z",
-        head_sha: "sha-1",
-        analysis_version: "v1",
-        analysis_run_id: "run-1",
-      } as any);
-    mockedAnalyze.mockResolvedValue({ ok: true, analysis: { pullRequest: { id: "pr-1", number: 42, repositoryFullName: repo.fullName }, repository: { owner: repo.owner, name: repo.name, fullName: repo.fullName }, provider: "surface-deterministic", model: "surface-attention-v1", analyzedAt: "2026-09-03T00:00:00Z", status: "completed", context: { complete: true, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 }, summary: "ok", findings: [] }, persisted: { ok: true, pullRequestId: "pr-1", analysisId: "analysis-id" } } as any);
 
-    await bootstrapRecentSurfacePullRequests(integration, repo);
-    await bootstrapRecentSurfacePullRequests(integration, repo);
+    await expect(getLatestRelevantPullRequest({ userId: "user-1", providerToken: "token" })).resolves.toMatchObject({ repositoryId: "2", pullNumber: 9, headSha: "web-head" });
+    expect(mockedGithubJson).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("state=open&sort=created&direction=desc"));
+  });
 
-    expect(mockedAnalyze).toHaveBeenCalledTimes(1);
+  it("respects a specific repository scope", async () => {
+    mockedGithubJson.mockResolvedValue([{ number: 9, created_at: "2026-09-03T00:00:00Z", updated_at: "2026-09-03T00:00:00Z" }] as never);
+    await getLatestRelevantPullRequest({ userId: "user-1", providerToken: "token" }, repo("2", "acme/web") as never);
+    expect(mockedRepositories).not.toHaveBeenCalled();
+    expect(mockedGithubJson).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("repos/acme/web/pulls"));
+  });
+
+  it("syncs and queues the exact current head through the durable worker path", async () => {
+    mockedGithubJson.mockResolvedValue([{ number: 9, created_at: "2026-09-03T00:00:00Z", updated_at: "2026-09-03T00:00:00Z", head: { sha: "head-2" } }] as never);
+    mockedPullRequest.mockResolvedValue({ id: "github-pr-9", number: 9, title: "Fix auth", repositoryOwner: "acme", repositoryName: "web", repositoryFullName: "acme/web", author: "dev", state: "open", isDraft: false, createdAt: "2026-09-03T00:00:00Z", updatedAt: "2026-09-03T00:00:00Z", closedAt: null, url: "https://github.com/acme/web/pull/9", labels: [], body: null, merged: false, baseBranch: "main", headBranch: "fix-auth", baseSha: "base-2", headSha: "head-2", additions: 1, deletions: 1, changedFiles: 1 } as never);
+    mockedPullRequestFiles.mockResolvedValue({ files: [], pagination: { pagesFetched: 1, filesFetched: 0, truncated: false } });
+    mockedSyncRepository.mockResolvedValue({ id: "repo-db-2", full_name: "acme/web" });
+    mockedSyncPullRequest.mockResolvedValue({ id: "pr-db-9" });
+    mockedQueue.mockResolvedValue({ id: "job-1", status: "queued" } as never);
+
+    await bootstrapLatestRelevantPullRequest({ userId: "user-1", providerToken: "token" }, repo("2", "acme/web") as never);
+    expect(mockedQueue).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "repo-db-2", pullRequestId: "pr-db-9", headSha: "head-2", triggerType: "pr_opened" }));
   });
 });

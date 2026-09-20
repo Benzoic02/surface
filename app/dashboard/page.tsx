@@ -3,6 +3,8 @@ import DashboardContent from "@/components/dashboard/DashboardContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
+import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
+import { bootstrapLatestRelevantPullRequest } from "@/lib/reports/bootstrap";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
 
 export default async function DashboardPage({
@@ -24,7 +26,29 @@ export default async function DashboardPage({
     requestedRepositoryValue,
   );
 
-  const pullRequests = context.data.pullRequests;
+  const integrationResult = await getAuthenticatedGitHubIntegration();
+  let latestBootstrap = null;
+  if (integrationResult.ok) {
+    try {
+      latestBootstrap = await bootstrapLatestRelevantPullRequest(
+        integrationResult.integration,
+        context.selectedRepository,
+      );
+    } catch (error) {
+      console.warn("Surface dashboard bootstrap failed", {
+        userId: integrationResult.integration.userId,
+        error: error instanceof Error ? error.message : "unknown_error",
+      });
+    }
+  }
+
+  const latestPullRequest = latestBootstrap?.pullRequest;
+  const pullRequests = latestPullRequest && !context.data.pullRequests.some(
+    (pullRequest) => pullRequest.repositoryFullName === latestPullRequest.repositoryFullName && pullRequest.number === latestPullRequest.number,
+  )
+    ? [...context.data.pullRequests, latestPullRequest]
+    : context.data.pullRequests;
+  const dashboardData = { ...context.data, pullRequests };
 
   const analyses = Object.fromEntries(
     await Promise.all(
@@ -60,5 +84,5 @@ export default async function DashboardPage({
     ),
   );
 
-  return <DashboardContent user={user} data={context.data} availableRepositories={result.ok ? result.data.repositories : []} selectedRepository={context.selectedRepository} analyses={analyses} lifecycles={lifecycles} />;
+  return <DashboardContent user={user} data={dashboardData} availableRepositories={result.ok ? result.data.repositories : []} selectedRepository={context.selectedRepository} analyses={analyses} lifecycles={lifecycles} />;
 }
