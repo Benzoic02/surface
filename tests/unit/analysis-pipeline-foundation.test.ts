@@ -24,6 +24,7 @@ describe("analysis pipeline foundation", () => {
       base_sha: "def456",
     });
 
+    expect(job.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     const queued = await queue.enqueue(job);
     expect(queued.status).toBe("queued");
 

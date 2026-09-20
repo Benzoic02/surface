@@ -179,11 +179,13 @@ export async function markAnalysisJobStale(job: AnalysisJob): Promise<AnalysisJo
 export async function executeAnalysisJob(job: AnalysisJob, options?: { traceId?: string }): Promise<AnalysisExecutionResult> {
   const supabase = createAdminClient();
   const [{ data: pullRequest }, { data: installations }] = await Promise.all([
-    supabase.from("pull_requests").select("number, repositories!inner(owner, name)").eq("id", job.pull_request_id).eq("user_id", job.user_id).maybeSingle(),
+    supabase.from("pull_requests").select("number, repository_id").eq("id", job.pull_request_id).eq("user_id", job.user_id).maybeSingle(),
     supabase.from("github_installations").select("github_installation_id").eq("user_id", job.user_id).eq("status", "active").limit(1),
   ]);
 
-  const repository = Array.isArray(pullRequest?.repositories) ? pullRequest.repositories[0] : pullRequest?.repositories;
+  const { data: repository } = pullRequest?.repository_id
+    ? await supabase.from("repositories").select("owner, name").eq("id", pullRequest.repository_id).eq("user_id", job.user_id).maybeSingle()
+    : { data: null };
   const installationId = installations?.[0]?.github_installation_id;
   if (!pullRequest || !repository || typeof pullRequest.number !== "number" || !installationId) {
     const failed = await markAnalysisJobFailed(job, { code: "JOB_CONTEXT_MISSING", message: "The analysis job is missing repository or installation context." });

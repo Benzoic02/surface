@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SurfaceRepository } from "@/lib/github/types";
 import { REPOSITORY_CONTEXT_COOKIE, REPOSITORY_CONTEXT_PARAM } from "@/lib/repositories/context-constants";
+import { beginSurfaceLoadingTransition } from "@/components/layout/SurfaceLoadingTransition";
 
 export default function RepositoryContextSwitcher({
   repositories,
@@ -95,6 +96,7 @@ export default function RepositoryContextSwitcher({
     }
 
     const queryString = params.toString();
+    beginSurfaceLoadingTransition(queryString ? `${pathname}?${queryString}` : pathname);
     router.push(queryString ? `${pathname}?${queryString}` : pathname);
     closeMenu();
     setQuery("");

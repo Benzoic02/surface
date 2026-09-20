@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Urbanist, JetBrains_Mono } from "next/font/google";
+import { Suspense } from "react";
+import SurfaceLoadingTransition from "@/components/layout/SurfaceLoadingTransition";
 import "./globals.css";
 
 // Primary UI font — headings, nav, buttons, cards, labels
@@ -33,6 +35,9 @@ export default function RootLayout({
     <html lang="en" className={`${urbanist.variable} ${jetbrainsMono.variable}`}>
       <body suppressHydrationWarning className="bg-bg-primary font-sans text-content-secondary antialiased">
         {children}
+        <Suspense fallback={null}>
+          <SurfaceLoadingTransition />
+        </Suspense>
       </body>
     </html>
   );

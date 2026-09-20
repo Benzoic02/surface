@@ -138,7 +138,7 @@ export function createAnalysisJob(input: {
   analysis_version?: string;
 }): AnalysisJob {
   return {
-    id: `job-${Math.random().toString(36).slice(2, 10)}`,
+    id: crypto.randomUUID(),
     user_id: input.user_id,
     repository_id: input.repository_id,
     pull_request_id: input.pull_request_id,
