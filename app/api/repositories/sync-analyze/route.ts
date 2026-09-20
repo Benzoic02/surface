@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 
 import { syncAndQueuePullRequest } from "@/lib/github/webhooks";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { claimAnalysisJob, executeAnalysisJob } from "@/lib/analysis/worker";
 import { createGitHubAppInstallationAccessToken, getGitHubAppInstallationRepositories } from "@/lib/github/installations";
 import { GitHubApiError } from "@/lib/github/service";
 import { createAnalysisTraceId, logAnalysisEvent } from "@/lib/analysis/trace";
+import { getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 
 function parseInput(value: unknown) {
   if (!value || typeof value !== "object") return null;
@@ -67,29 +67,17 @@ export async function POST(request: Request) {
       pullRequestNumber: input.number,
     });
     if (!ingestion.jobId) return NextResponse.json({ error: "JOB_FAILED", traceId }, { status: 500 });
-    stage = "claim";
-    const claimed = await claimAnalysisJob(ingestion.jobId, userData.user.id);
-    if (!claimed) return NextResponse.json({ error: "JOB_FAILED", traceId, jobId: ingestion.jobId }, { status: 500 });
-    if (claimed.status === "completed") return NextResponse.json({ status: "complete", jobId: claimed.id, traceId });
-
-    stage = "execution";
-    const result = await executeAnalysisJob(claimed, { traceId });
-    const safeFailureCodes: Record<string, string> = {
-      JOB_CONTEXT_MISSING: "JOB_CONTEXT_MISSING",
-      incomplete_context: "ANALYSIS_INCOMPLETE_CONTEXT",
-      analysis_persistence_failed: "ANALYSIS_PERSISTENCE_FAILED",
-      github_request_failed: "ANALYSIS_GITHUB_REQUEST_FAILED",
-      pull_request_not_found: "ANALYSIS_PULL_REQUEST_NOT_FOUND",
-      ANALYSIS_EXECUTION_FAILED: "ANALYSIS_EXECUTION_FAILED",
-    };
-    const safeError = result.ok ? null : safeFailureCodes[result.reason ?? ""] ?? "ANALYSIS_EXECUTION_FAILED";
+    const lifecycle = await getPullRequestAnalysisLifecycle({
+      userId: userData.user.id,
+      repositoryFullName: fullName,
+      pullRequestNumber: input.number,
+    });
+    const status = lifecycle.latestStatus === "completed" ? "complete" : lifecycle.latestStatus;
     return NextResponse.json({
-      status: result.ok ? "complete" : result.job?.status ?? "failed",
-      jobId: result.job?.id ?? claimed.id,
-      error: safeError,
-      message: result.ok ? null : `Analysis failed: ${safeError}.`,
+      status,
+      jobId: ingestion.jobId,
       traceId,
-    }, { status: result.ok ? 200 : 502 });
+    }, { status: status === "complete" ? 200 : 202 });
   } catch (error) {
     const status = error instanceof GitHubApiError ? (error.status === 401 || error.status === 403 || error.status === 404 ? error.status : 502) : 502;
     const category = error instanceof GitHubApiError
@@ -97,5 +85,37 @@ export async function POST(request: Request) {
       : "INTERNAL_ERROR";
     logAnalysisEvent("analysis.failed", { traceId, owner: input.owner, repository: input.repository, pullNumber: input.number, stage, category });
     return NextResponse.json({ error: category, message: "Surface could not complete the analysis.", traceId }, { status });
+  }
+}
+
+export async function GET(request: Request) {
+  const traceId = createAnalysisTraceId();
+  const url = new URL(request.url);
+  const owner = url.searchParams.get("owner");
+  const repository = url.searchParams.get("repository");
+  const number = Number(url.searchParams.get("number"));
+  if (!owner || !repository || !Number.isInteger(number) || number < 1) {
+    return NextResponse.json({ error: "INVALID_REQUEST", traceId }, { status: 400 });
+  }
+
+  try {
+    const sessionClient = await createClient();
+    const { data: userData } = await sessionClient.auth.getUser();
+    if (!userData.user) return NextResponse.json({ error: "AUTHENTICATION_REQUIRED", traceId }, { status: 401 });
+
+    const lifecycle = await getPullRequestAnalysisLifecycle({
+      userId: userData.user.id,
+      repositoryFullName: `${owner}/${repository}`,
+      pullRequestNumber: number,
+    });
+    const latestJob = lifecycle.latestJob;
+    return NextResponse.json({
+      status: lifecycle.latestStatus === "completed" ? "complete" : lifecycle.latestStatus,
+      jobId: latestJob?.id ?? null,
+      error: latestJob?.error_code ?? null,
+      traceId,
+    });
+  } catch {
+    return NextResponse.json({ error: "ANALYSIS_STATUS_UNAVAILABLE", traceId }, { status: 502 });
   }
 }

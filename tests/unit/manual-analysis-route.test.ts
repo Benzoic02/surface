@@ -3,20 +3,19 @@ import { POST } from "@/app/api/repositories/sync-analyze/route";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { createGitHubAppInstallationAccessToken, getGitHubAppInstallationRepositories } from "@/lib/github/installations";
 import { syncAndQueuePullRequest } from "@/lib/github/webhooks";
-import { claimAnalysisJob, executeAnalysisJob } from "@/lib/analysis/worker";
+import { getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 
 vi.mock("@/lib/supabase/server", () => ({ createAdminClient: vi.fn(), createClient: vi.fn() }));
 vi.mock("@/lib/github/installations", () => ({ createGitHubAppInstallationAccessToken: vi.fn(), getGitHubAppInstallationRepositories: vi.fn() }));
 vi.mock("@/lib/github/webhooks", () => ({ syncAndQueuePullRequest: vi.fn() }));
-vi.mock("@/lib/analysis/worker", () => ({ claimAnalysisJob: vi.fn(), executeAnalysisJob: vi.fn() }));
+vi.mock("@/lib/analysis/repository", () => ({ getPullRequestAnalysisLifecycle: vi.fn() }));
 
 const mockedCreateClient = vi.mocked(createClient);
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 const mockedToken = vi.mocked(createGitHubAppInstallationAccessToken);
 const mockedRepositories = vi.mocked(getGitHubAppInstallationRepositories);
 const mockedIngest = vi.mocked(syncAndQueuePullRequest);
-const mockedClaim = vi.mocked(claimAnalysisJob);
-const mockedExecute = vi.mocked(executeAnalysisJob);
+const mockedLifecycle = vi.mocked(getPullRequestAnalysisLifecycle);
 
 function request() {
   return new Request("http://localhost/api/repositories/sync-analyze", {
@@ -38,6 +37,7 @@ function configureAuthenticated() {
   })) } as never);
   mockedToken.mockResolvedValue({ token: "installation-token", expires_at: "2099-01-01T00:00:00Z" });
   mockedRepositories.mockResolvedValue({ repositories: [{ full_name: "Benzoic02/Surface" }] } as never);
+  mockedLifecycle.mockResolvedValue({ latestStatus: "queued", latestJob: { id: "job-1" }, history: [] } as never);
   void chain;
 }
 
@@ -59,30 +59,24 @@ describe("POST /api/repositories/sync-analyze", () => {
     expect(await response.json()).toMatchObject({ error: "GITHUB_PERMISSION_DENIED", traceId: expect.any(String) });
   });
 
-  it("passes one trace through ingestion, claim, and canonical worker execution", async () => {
+  it("queues analysis and returns before worker execution", async () => {
     configureAuthenticated();
     mockedIngest.mockResolvedValue({ jobId: "job-1" } as never);
-    mockedClaim.mockResolvedValue({ id: "job-1", status: "running" } as never);
-    mockedExecute.mockResolvedValue({ ok: true, job: { id: "job-1", status: "completed" } } as never);
+
+    const response = await POST(request());
+    const payload = await response.json();
+    expect(response.status).toBe(202);
+    expect(payload).toMatchObject({ status: "queued", jobId: "job-1", traceId: expect.any(String) });
+  });
+
+  it("returns a completed status when the queued job is already complete", async () => {
+    configureAuthenticated();
+    mockedIngest.mockResolvedValue({ jobId: "job-1" } as never);
+    mockedLifecycle.mockResolvedValue({ latestStatus: "completed", latestJob: { id: "job-1" }, history: [] } as never);
 
     const response = await POST(request());
     const payload = await response.json();
     expect(response.status).toBe(200);
     expect(payload).toMatchObject({ status: "complete", jobId: "job-1", traceId: expect.any(String) });
-    expect(mockedClaim).toHaveBeenCalledWith("job-1", "user-1");
-    expect(mockedExecute).toHaveBeenCalledWith(expect.objectContaining({ id: "job-1" }), { traceId: payload.traceId });
-  });
-
-  it("returns a safe traced failure when worker execution fails", async () => {
-    configureAuthenticated();
-    mockedIngest.mockResolvedValue({ jobId: "job-1" } as never);
-    mockedClaim.mockResolvedValue({ id: "job-1", status: "running" } as never);
-    mockedExecute.mockResolvedValue({ ok: false, job: { id: "job-1", status: "failed" }, reason: "PERSISTENCE_FAILED: secret-value" } as never);
-
-    const response = await POST(request());
-    const payload = await response.json();
-    expect(response.status).toBe(502);
-    expect(payload).toMatchObject({ status: "failed", traceId: expect.any(String) });
-    expect(JSON.stringify(payload)).not.toContain("secret-value");
   });
 });
