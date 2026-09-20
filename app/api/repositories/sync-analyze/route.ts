@@ -74,17 +74,15 @@ export async function POST(request: Request) {
 
     stage = "execution";
     const result = await executeAnalysisJob(claimed, { traceId });
-    const allowedFailureCodes = new Set([
-      "JOB_CONTEXT_MISSING",
-      "ANALYSIS_INCOMPLETE_CONTEXT",
-      "ANALYSIS_ANALYSIS_PERSISTENCE_FAILED",
-      "ANALYSIS_GITHUB_REQUEST_FAILED",
-      "ANALYSIS_PULL_REQUEST_NOT_FOUND",
-      "ANALYSIS_EXECUTION_FAILED",
-    ]);
-    const safeError = result.ok ? null : result.reason && allowedFailureCodes.has(result.reason)
-      ? result.reason
-      : "ANALYSIS_EXECUTION_FAILED";
+    const safeFailureCodes: Record<string, string> = {
+      JOB_CONTEXT_MISSING: "JOB_CONTEXT_MISSING",
+      incomplete_context: "ANALYSIS_INCOMPLETE_CONTEXT",
+      analysis_persistence_failed: "ANALYSIS_PERSISTENCE_FAILED",
+      github_request_failed: "ANALYSIS_GITHUB_REQUEST_FAILED",
+      pull_request_not_found: "ANALYSIS_PULL_REQUEST_NOT_FOUND",
+      ANALYSIS_EXECUTION_FAILED: "ANALYSIS_EXECUTION_FAILED",
+    };
+    const safeError = result.ok ? null : safeFailureCodes[result.reason ?? ""] ?? "ANALYSIS_EXECUTION_FAILED";
     return NextResponse.json({
       status: result.ok ? "complete" : result.job?.status ?? "failed",
       jobId: result.job?.id ?? claimed.id,
