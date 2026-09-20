@@ -418,7 +418,11 @@ export default function DashboardContent({
                   <p className="text-[0.9rem] font-medium text-[#E4E4E4]">Latest PR Surface Report</p>
                   <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#42F5C8]/20 bg-[#42F5C8]/10 px-2 py-1 text-[0.68rem] text-[#42F5C8]">
                     <span className="h-2 w-2 rounded-full bg-[#42F5C8]" />
-                    {new Date(latestAnalyzed.analysis!.analyzedAt).toLocaleString()}
+                    {latestAnalyzed.analysis
+                      ? new Date(latestAnalyzed.analysis.analyzedAt).toLocaleString()
+                      : latestAnalyzed.lifecycleStatus === "failed"
+                        ? "Analysis failed"
+                        : "Analyzing"}
                   </span>
                 </div>
                 <Link href={buildReportHref(latestAnalyzed.item)} className="inline-flex items-center gap-2 rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2 text-small font-medium text-[#E4E4E4] transition-colors duration-150 hover:border-[#42F5C8]/30 hover:text-[#FFFFFF]">
@@ -438,12 +442,14 @@ export default function DashboardContent({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.82rem] text-content-muted">
-                  <span>{latestAnalyzed.analysis!.findings.length} findings surfaced</span>
+                  {latestAnalyzed.analysis ? <span>{latestAnalyzed.analysis.findings.length} findings surfaced</span> : null}
                   <span className="text-content-muted">opened by {latestAnalyzed.item.author ?? "Unknown author"}</span>
-                  <span className="text-[#42F5C8]">{latestAnalyzed.analysis!.summary}</span>
+                  <span className="text-[#42F5C8]">
+                    {latestAnalyzed.analysis?.summary ?? (latestAnalyzed.lifecycleStatus === "failed" ? "Surface could not complete this analysis." : "Checking changes and determining what needs your attention...")}
+                  </span>
                 </div>
 
-                {latestAnalyzed.analysis!.findings.length > 0 ? (
+                {latestAnalyzed.analysis && latestAnalyzed.analysis.findings.length > 0 ? (
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
                     {latestAnalyzed.analysis!.findings.slice(0, 4).map((finding, index) => (
                       <div key={`${finding.filePath}-${index}`} className="rounded-[4px] border border-[#2B2B2B] bg-[#111111] px-3 py-2">

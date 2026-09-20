@@ -74,13 +74,13 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
       });
 
       if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-        setError(payload.message ?? payload.error ?? "Surface could not complete the analysis.");
-        setAnalysis(null);
+        const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string; traceId?: string };
+        setSyncStatus("failed");
+        setError(`${payload.message ?? "Surface could not complete the analysis."}${payload.traceId ? ` Trace: ${payload.traceId}` : ""}`);
         return;
       }
 
-      const payload = (await response.json()) as { status?: string; error?: string; jobId?: string };
+      const payload = (await response.json()) as { status?: string; error?: string; jobId?: string; traceId?: string };
       if (payload.status === "queued") setSyncStatus("queued");
       if (payload.status === "analyzing") setSyncStatus("analyzing");
       if (payload.status === "complete") {
@@ -90,6 +90,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
         setAnalysis(payload as SurfaceAnalysisResult);
       }
     } catch {
+      setSyncStatus("failed");
       setError("Surface could not complete the analysis. Please try again.");
       setSyncStatus("failed");
     } finally {

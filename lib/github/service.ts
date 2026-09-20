@@ -76,16 +76,6 @@ export async function getAuthenticatedGitHubIntegration(): Promise<Authenticated
   const { data: sessionData } = await supabase.auth.getSession();
   const providerToken = sessionData.session?.provider_token ?? null;
 
-  if (providerToken) {
-    return {
-      ok: true,
-      integration: {
-        userId: userData.user.id,
-        providerToken,
-      },
-    };
-  }
-
   try {
     const { data: installation } = await supabase
       .from("github_installations")
@@ -108,6 +98,16 @@ export async function getAuthenticatedGitHubIntegration(): Promise<Authenticated
       };
     }
   } catch {
+  }
+
+  if (providerToken) {
+    return {
+      ok: true,
+      integration: {
+        userId: userData.user.id,
+        providerToken,
+      },
+    };
   }
 
   return { ok: false, reason: "no_token" };

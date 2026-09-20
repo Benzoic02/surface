@@ -6,6 +6,7 @@ import { buildSurfaceAttentionResult, type SurfaceAttentionAssessment } from "@/
 import { buildReviewDecision } from "@/lib/analysis/review-decision";
 import { reasonAboutAttention, GeminiReasoningProvider } from "@/lib/analysis/reasoning";
 import type { SurfaceAnalysisFinding } from "@/lib/analysis/types";
+import { createAnalysisTraceId, logAnalysisEvent } from "@/lib/analysis/trace";
 
 function createReasoningProvider(): SurfaceReasoningProvider {
   if (typeof GeminiReasoningProvider === "function") {
@@ -40,6 +41,7 @@ export type AnalyzePullRequestIntelligenceOptions = {
   headSha?: string | null;
   baseSha?: string | null;
   useAdminDatabase?: boolean;
+  traceId?: string;
 };
 
 export type CanonicalAssessmentResult = SurfaceAttentionAssessment & {
@@ -156,19 +158,29 @@ export async function analyzePullRequestIntelligence(
   options: AnalyzePullRequestIntelligenceOptions,
 ): Promise<AnalyzePullRequestIntelligenceResult> {
   const { userId, repositoryOwner, repositoryName, pullRequestNumber, triggerType = "manual", headSha, baseSha, useAdminDatabase } = options;
+  const traceId = options.traceId ?? createAnalysisTraceId();
+  const startedAt = Date.now();
+  const safeContext = { traceId, owner: repositoryOwner, repository: repositoryName, pullNumber: pullRequestNumber, headSha: headSha ?? null, analysisVersion: "v1" };
 
   try {
+    logAnalysisEvent("analysis.start", safeContext);
+    logAnalysisEvent("github.context.start", safeContext);
     const pullRequest = await getPullRequest(integration, repositoryOwner, repositoryName, pullRequestNumber);
     const files = await getPullRequestFiles(integration, repositoryOwner, repositoryName, pullRequestNumber);
     const context = buildPullRequestAnalysisContext(pullRequest, files);
+    logAnalysisEvent("github.context.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt, changedFiles: files.files.length });
 
     if (!context.completeness.complete) {
+      logAnalysisEvent("analysis.failed", { ...safeContext, stage: "context", category: "ANALYSIS_CONTEXT_INVALID", duration: Date.now() - startedAt });
       return { ok: false, error: "incomplete_context", status: 422, context: context.completeness };
     }
 
+    logAnalysisEvent("analysis.pipeline.start", { ...safeContext, headSha: pullRequest.headSha });
     const assessment = buildSurfaceAttentionResult(context);
+    logAnalysisEvent("analysis.pipeline.deterministic.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
     const reviewDecision = buildReviewDecision(assessment);
     const reasoning = await reasonAboutAttention(assessment, createReasoningProvider());
+    logAnalysisEvent("analysis.pipeline.ai.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
     const analysis = buildCanonicalAnalysis(assessment, reviewDecision, reasoning);
 
     const job = createAnalysisJob({
@@ -201,11 +213,13 @@ export async function analyzePullRequestIntelligence(
       })),
       useAdminDatabase,
     });
+    logAnalysisEvent("analysis.persistence." + (persisted.ok ? "success" : "failure"), { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt, category: persisted.ok ? undefined : "PERSISTENCE_FAILED" });
 
     if (!persisted.ok) {
       return { ok: false, error: "analysis_persistence_failed", status: 502, message: persisted.error };
     }
 
+    logAnalysisEvent("analysis.complete", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
     return {
       ok: true,
       job,
@@ -215,6 +229,7 @@ export async function analyzePullRequestIntelligence(
   } catch (error) {
     if (error instanceof GitHubApiError) {
       const status = error.status === 401 || error.status === 403 || error.status === 404 ? error.status : 502;
+      logAnalysisEvent("github.context.failure", { ...safeContext, status, category: status === 403 ? "GITHUB_PERMISSION_DENIED" : status === 401 ? "GITHUB_AUTHENTICATION_FAILED" : status === 404 ? "GITHUB_PR_NOT_FOUND" : "GITHUB_CONTEXT_FAILED", duration: Date.now() - startedAt });
       return {
         ok: false,
         error: status === 404 ? "pull_request_not_found" : "github_request_failed",
@@ -222,6 +237,7 @@ export async function analyzePullRequestIntelligence(
       };
     }
 
+    logAnalysisEvent("analysis.failed", { ...safeContext, stage: "pipeline", category: "ANALYSIS_PIPELINE_FAILED", duration: Date.now() - startedAt });
     return { ok: false, error: "analysis_context_unavailable", status: 502 };
   }
 }

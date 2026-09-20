@@ -176,7 +176,7 @@ export async function markAnalysisJobStale(job: AnalysisJob): Promise<AnalysisJo
   });
 }
 
-export async function executeAnalysisJob(job: AnalysisJob): Promise<AnalysisExecutionResult> {
+export async function executeAnalysisJob(job: AnalysisJob, options?: { traceId?: string }): Promise<AnalysisExecutionResult> {
   const supabase = createAdminClient();
   const [{ data: pullRequest }, { data: installations }] = await Promise.all([
     supabase.from("pull_requests").select("number, repositories!inner(owner, name)").eq("id", job.pull_request_id).eq("user_id", job.user_id).maybeSingle(),
@@ -206,6 +206,7 @@ export async function executeAnalysisJob(job: AnalysisJob): Promise<AnalysisExec
       headSha: job.head_sha,
       baseSha: job.base_sha,
       useAdminDatabase: true,
+      traceId: options?.traceId,
     });
     if (!result.ok) {
       const failed = await markAnalysisJobFailed(job, { code: `ANALYSIS_${result.error.toUpperCase()}`, message: result.error });
