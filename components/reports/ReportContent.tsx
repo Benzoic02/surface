@@ -48,7 +48,7 @@ export function buildAttentionSummary(data: ReportPageData) {
 }
 
 export function ReportContent({ initialData }: { initialData: ReportPageData }) {
-  const [analysis, setAnalysis] = useState<SurfaceAnalysisResult | null>(initialData.analysis);
+  const [analysis] = useState<SurfaceAnalysisResult | null>(initialData.analysis);
   const [loading, setLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "queued" | "analyzing" | "complete" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +87,30 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
         setSyncStatus("complete");
         window.location.reload();
       } else {
-        setAnalysis(payload as SurfaceAnalysisResult);
+        const pollStartedAt = Date.now();
+        const poll = async (): Promise<void> => {
+          if (Date.now() - pollStartedAt > 90_000) {
+            setSyncStatus("failed");
+            setError("Analysis is still queued. Refresh this report shortly to see the result.");
+            return;
+          }
+
+          const statusResponse = await fetch(`/api/repositories/sync-analyze?owner=${encodeURIComponent(initialData.pullRequest.repositoryOwner)}&repository=${encodeURIComponent(initialData.pullRequest.repositoryName)}&number=${initialData.pullRequest.number}`, { cache: "no-store" });
+          const statusPayload = (await statusResponse.json()) as { status?: string; error?: string; traceId?: string };
+          if (statusPayload.status === "complete") {
+            setSyncStatus("complete");
+            window.location.reload();
+            return;
+          }
+          if (statusPayload.status === "failed" || statusPayload.status === "stale") {
+            setSyncStatus("failed");
+            setError(`${statusPayload.error ?? "ANALYSIS_FAILED"}${statusPayload.traceId ? ` Trace: ${statusPayload.traceId}` : ""}`);
+            return;
+          }
+          setSyncStatus(statusPayload.status === "running" ? "analyzing" : "queued");
+          window.setTimeout(() => void poll(), 2000);
+        };
+        await poll();
       }
     } catch {
       setSyncStatus("failed");

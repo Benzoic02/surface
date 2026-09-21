@@ -115,4 +115,5 @@ describe("analysis worker", () => {
     expect(recovered).toHaveLength(1);
     expect(recovered[0].status).toBe("queued");
   });
+
 });

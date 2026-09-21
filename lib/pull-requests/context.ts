@@ -46,7 +46,12 @@ export function buildPullRequestAnalysisContext(
   let filesOmitted = 0;
 
   const changedFiles = filesResult.files.map((file) => {
+    if (file.isBinary) {
+      return { ...file, patchTruncated: false, patchOmitted: true };
+    }
+
     if (!file.patch) {
+      filesOmitted += 1;
       return { ...file, patchTruncated: false, patchOmitted: true };
     }
 

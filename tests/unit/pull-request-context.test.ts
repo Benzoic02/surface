@@ -60,6 +60,10 @@ function fileFixture(overrides: Record<string, unknown> = {}) {
 function normalizedFileFixture(overrides: Partial<{
   path: string;
   patch: string | null;
+  isBinary: boolean;
+  additions: number;
+  deletions: number;
+  changes: number;
 }> = {}) {
   return {
     path: "src/context.ts",
@@ -208,6 +212,19 @@ describe("bounded Surface pull request context", () => {
     expect(result.completeness).toEqual({ complete: true, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 });
     expect(result.changedFiles[0]?.patchOmitted).toBe(false);
     expect(JSON.stringify(result)).not.toContain("test-token");
+  });
+
+  it("does not block analysis when GitHub omits patches for binary files", () => {
+    const result = buildPullRequestAnalysisContext(pullRequestFixture(), {
+      files: [
+        normalizedFileFixture({ path: "app/favicon.ico", patch: null, isBinary: true, additions: 0, deletions: 0, changes: 0 }),
+        normalizedFileFixture({ path: "app/page.tsx" }),
+      ],
+      pagination: { pagesFetched: 1, filesFetched: 2, truncated: false },
+    });
+
+    expect(result.completeness).toEqual({ complete: true, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 });
+    expect(result.changedFiles[0]).toMatchObject({ path: "app/favicon.ico", patch: null, patchOmitted: true });
   });
 
   it("truncates oversized patches while preserving file metadata", () => {
