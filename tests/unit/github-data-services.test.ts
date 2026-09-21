@@ -77,7 +77,7 @@ describe("GitHub data services", () => {
   });
 
   it("rejects malformed repository responses", async () => {
-    mockedGithubJson.mockResolvedValue({ repositories: [] });
+    mockedGithubJson.mockResolvedValue({ repositories: "invalid" });
 
     await expect(getRepositories(integration)).rejects.toThrow("invalid repository response");
   });

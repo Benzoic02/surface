@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
 
 export type AuthenticatedGitHubIntegration = {
@@ -12,7 +13,7 @@ export type AuthenticatedGitHubIntegration = {
 
 export type AuthenticatedGitHubIntegrationResult =
   | { ok: true; integration: AuthenticatedGitHubIntegration }
-  | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" };
+  | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" | "installation_missing" | "installation_unavailable" | "installation_token_unavailable" };
 
 export class GitHubApiError extends Error {
   constructor(
@@ -77,7 +78,8 @@ export async function getAuthenticatedGitHubIntegration(options?: { requireInsta
   const providerToken = sessionData.session?.provider_token ?? null;
 
   try {
-    const { data: installation } = await supabase
+    const admin = options?.requireInstallation ? createAdminClient() : supabase;
+    const { data: installation, error: installationError } = await admin
       .from("github_installations")
       .select("github_installation_id, github_account_login")
       .eq("user_id", userData.user.id)
@@ -86,24 +88,50 @@ export async function getAuthenticatedGitHubIntegration(options?: { requireInsta
       .limit(1)
       .maybeSingle();
 
+    if (installationError) {
+      if (options?.requireInstallation) return { ok: false, reason: "installation_unavailable" };
+      throw installationError;
+    }
+
     if (installation?.github_installation_id) {
-      const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
-      return {
-        ok: true,
-        integration: {
-          userId: userData.user.id,
-          providerToken: accessToken.token,
-          githubLogin: installation.github_account_login ?? null,
-        },
-      };
+      try {
+        const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
+        return {
+          ok: true,
+          integration: {
+            userId: userData.user.id,
+            providerToken: accessToken.token,
+            githubLogin: installation.github_account_login ?? null,
+          },
+        };
+      } catch {
+        if (options?.requireInstallation && providerToken) {
+          return {
+            ok: true,
+            integration: { userId: userData.user.id, providerToken, authMode: "session" },
+          };
+        }
+        if (options?.requireInstallation) return { ok: false, reason: "installation_token_unavailable" };
+      }
     }
   } catch {
-    if (options?.requireInstallation) {
-      return { ok: false, reason: "forbidden" };
+    if (options?.requireInstallation && providerToken) {
+      return {
+        ok: true,
+        integration: { userId: userData.user.id, providerToken, authMode: "session" },
+      };
     }
+    if (options?.requireInstallation) return { ok: false, reason: "installation_unavailable" };
   }
 
-  if (options?.requireInstallation) return { ok: false, reason: "forbidden" };
+  if (options?.requireInstallation && providerToken) {
+    return {
+      ok: true,
+      integration: { userId: userData.user.id, providerToken, authMode: "session" },
+    };
+  }
+
+  if (options?.requireInstallation) return { ok: false, reason: "installation_missing" };
 
   if (providerToken) {
     return {

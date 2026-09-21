@@ -133,23 +133,23 @@ const assessment = {
   reasoning: "The auth guard changed and should be reviewed.",
   findings: [{ severity: "high", category: "security", title: "Auth change", explanation: "The auth guard changed.", filePath: "src/auth/session.ts", startLine: 1, endLine: 12, evidence: "Guard changed.", suggestedFix: "Review auth flow.", confidence: 0.92 }],
   summary: "Increased attention on auth session validation.",
-} as any;
+} as never;
 
 describe("canonical intelligence pipeline", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedPullRequest.mockResolvedValue(pullRequest as any);
-    mockedFiles.mockResolvedValue({ files: context.changedFiles, pagination: { pagesFetched: 1, filesFetched: 2, truncated: false } } as any);
-    mockedContext.mockReturnValue(context as any);
-    mockedAnalyze.mockResolvedValue({ ok: true, analysis: { pullRequest: { id: "pr-1" }, repository: context.repository, provider: "legacy", model: "legacy", analyzedAt: "2026-08-27T00:00:00Z", status: "completed", context: context.completeness, summary: "legacy", findings: [] } } as any);
-    mockedSave.mockResolvedValue({ ok: true, pullRequestId: "pr-id", analysisId: "analysis-id" } as any);
-    mockedAssessmentBuilder.mockReturnValue(assessment as any);
-    mockedReviewDecision.mockReturnValue({ prDecision: { overallDecision: "must_review", overallScore: 88, confidence: 0.9, mustReviewCount: 1, reviewCount: 0, skimCount: 0, ignoreCount: 0, topAttentionItems: [], compressedSummary: "", dominantRiskFactors: ["authentication"], dominantMitigatingFactors: ["passing_validation"], uncertainty: [], validationState: "passed" }, unitDecisions: [], rankedDecisions: [] } as any);
-    mockedReasoning.mockResolvedValue({ executiveSummary: "Auth guard changed.", attentionNarrative: "Session validation changed.", keyRisks: ["authentication"], importantRelationships: [], recommendedReviewOrder: [{ order: 1, filePath: "src/auth/session.ts", reason: "auth gate" }], confidence: "high_confidence", uncertainty: [], findings: [] } as any);
+    mockedPullRequest.mockResolvedValue(pullRequest as never);
+    mockedFiles.mockResolvedValue({ files: context.changedFiles, pagination: { pagesFetched: 1, filesFetched: 2, truncated: false } } as never);
+    mockedContext.mockReturnValue(context as never);
+    mockedAnalyze.mockResolvedValue({ ok: true, analysis: { pullRequest: { id: "pr-1" }, repository: context.repository, provider: "legacy", model: "legacy", analyzedAt: "2026-08-27T00:00:00Z", status: "completed", context: context.completeness, summary: "legacy", findings: [] } } as never);
+    mockedSave.mockResolvedValue({ ok: true, pullRequestId: "pr-id", analysisId: "analysis-id" } as never);
+    mockedAssessmentBuilder.mockReturnValue(assessment as never);
+    mockedReviewDecision.mockReturnValue({ prDecision: { overallDecision: "must_review", overallScore: 88, confidence: 0.9, mustReviewCount: 1, reviewCount: 0, skimCount: 0, ignoreCount: 0, topAttentionItems: [], compressedSummary: "", dominantRiskFactors: ["authentication"], dominantMitigatingFactors: ["passing_validation"], uncertainty: [], validationState: "passed" }, unitDecisions: [], rankedDecisions: [] } as never);
+    mockedReasoning.mockResolvedValue({ executiveSummary: "Auth guard changed.", attentionNarrative: "Session validation changed.", keyRisks: ["authentication"], importantRelationships: [], recommendedReviewOrder: [{ order: 1, filePath: "src/auth/session.ts", reason: "auth gate" }], confidence: "high_confidence", uncertainty: [], findings: [] } as never);
   });
 
   it("uses the canonical deterministic assessment contract for production analysis", async () => {
-    const result = await analyzePullRequestIntelligence(integration as any, {
+    const result = await analyzePullRequestIntelligence(integration as never, {
       userId: "user-1",
       repositoryOwner: "acme",
       repositoryName: "surface",

@@ -80,7 +80,7 @@ describe("persistence synchronization", () => {
       previousFilename: null,
       isBinary: false,
     }])).resolves.toEqual({ id: "pr-1" });
-    expect(pullRequestQuery.upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "user-a", repository_id: "repo-1", github_pr_id: 456 }), { onConflict: "repository_id, github_pr_id" });
+    expect(pullRequestQuery.upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "user-a", repository_id: "repo-1", github_pr_id: 456 }), { onConflict: "user_id, repository_full_name, github_pr_number" });
     expect(fileQuery.upsert).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ pull_request_id: "pr-1", filename: "src/index.ts" })]), { onConflict: "pull_request_id, filename" });
   });
 
@@ -92,6 +92,6 @@ describe("persistence synchronization", () => {
 
     await syncRepositoryCatalog("user-a", [repository], [pullRequest]);
 
-    expect(pullRequestQuery.upsert).toHaveBeenCalledWith(expect.objectContaining({ repository_id: "repo-1" }), { onConflict: "repository_id, github_pr_id" });
+    expect(pullRequestQuery.upsert).toHaveBeenCalledWith(expect.objectContaining({ repository_id: "repo-1" }), { onConflict: "user_id, repository_full_name, github_pr_number" });
   });
 });

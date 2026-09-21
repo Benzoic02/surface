@@ -145,7 +145,9 @@ export async function upsertGitHubInstallation(input: {
   repositorySelection?: GitHubRepositorySelection | null;
   permissions?: Record<string, string> | null;
 }): Promise<GitHubInstallationRecord> {
-  const supabase = await createClient();
+  // The caller has already authenticated the user. Installation persistence is
+  // server-owned state, so it must not depend on the request's RLS session.
+  const supabase = createAdminClient();
   const row = {
     user_id: input.userId,
     github_installation_id: Number(input.installationId),

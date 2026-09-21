@@ -43,13 +43,14 @@ export async function POST(request: Request) {
   }
   if (!integrationResult.ok) {
     const unauthenticated = integrationResult.reason === "unauthenticated";
+    const contextFailed = integrationResult.reason === "installation_unavailable" || integrationResult.reason === "installation_token_unavailable";
     return NextResponse.json({
       ok: false,
-      category: unauthenticated ? "GITHUB_AUTHENTICATION_FAILED" : "GITHUB_PERMISSION_DENIED",
-      message: unauthenticated ? "Authentication is required." : "A GitHub installation with access to this repository is required.",
+      category: unauthenticated ? "GITHUB_AUTHENTICATION_FAILED" : contextFailed ? "GITHUB_CONTEXT_FAILED" : "GITHUB_PERMISSION_DENIED",
+      message: unauthenticated ? "Authentication is required." : integrationResult.reason === "installation_token_unavailable" ? "The GitHub App installation token could not be created." : integrationResult.reason === "installation_unavailable" ? "The GitHub installation lookup failed." : "A GitHub installation with access to this repository is required.",
       traceId,
       stage: "github.context",
-    }, { status: unauthenticated ? 401 : 403 });
+    }, { status: unauthenticated ? 401 : contextFailed ? 502 : 403 });
   }
 
   const result = await analyzeManualPullRequest({
