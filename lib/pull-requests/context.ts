@@ -2,7 +2,8 @@ import type {
   SurfaceChangedFile,
   SurfacePullRequestDetails,
 } from "@/lib/github/types";
-import type { PullRequestFilesResult } from "./service";
+import { getPullRequest, getPullRequestFiles, type PullRequestFilesResult } from "./service";
+import type { AuthenticatedGitHubIntegration } from "@/lib/github/service";
 
 export const DEFAULT_MAX_TOTAL_PATCH_CHARACTERS = 200_000;
 export const DEFAULT_MAX_FILE_PATCH_CHARACTERS = 40_000;
@@ -12,7 +13,7 @@ export type SurfaceAnalysisFile = SurfaceChangedFile & {
   patchOmitted: boolean;
 };
 
-export type SurfacePullRequestAnalysisInput = {
+export type PullRequestAnalysisContext = {
   repository: {
     owner: string;
     name: string;
@@ -29,10 +30,36 @@ export type SurfacePullRequestAnalysisInput = {
   };
 };
 
+export type SurfacePullRequestAnalysisInput = PullRequestAnalysisContext;
+
 export type AnalysisContextOptions = {
   maxTotalPatchCharacters?: number;
   maxFilePatchCharacters?: number;
 };
+
+export async function getPullRequestAnalysisContext(
+  integration: AuthenticatedGitHubIntegration,
+  owner: string,
+  repository: string,
+  number: number,
+  options: AnalysisContextOptions = {},
+): Promise<PullRequestAnalysisContext> {
+  const pullRequest = await getPullRequest(integration, owner, repository, number);
+  const files = await getPullRequestFiles(integration, owner, repository, number);
+  const context = buildPullRequestAnalysisContext(pullRequest, files, options);
+
+  if (
+    context.pullRequest.number !== number ||
+    context.repository.owner !== owner ||
+    context.repository.name !== repository ||
+    context.changedFiles.length !== files.files.length ||
+    context.changedFiles.length !== pullRequest.changedFiles
+  ) {
+    throw new Error("GitHub returned an inconsistent pull request analysis context");
+  }
+
+  return context;
+}
 
 export function buildPullRequestAnalysisContext(
   pullRequest: SurfacePullRequestDetails,
@@ -70,7 +97,9 @@ export function buildPullRequestAnalysisContext(
     return { ...file, patch, patchTruncated, patchOmitted: false };
   });
 
-  const complete = !filesResult.pagination.truncated && !patchesTruncated && filesOmitted === 0;
+  const complete = !filesResult.pagination.truncated
+    && !patchesTruncated
+    && filesOmitted === 0;
 
   return {
     repository: {

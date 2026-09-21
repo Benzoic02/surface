@@ -65,7 +65,7 @@ export async function getPublicGitHubIntegration(): Promise<AuthenticatedGitHubI
   };
 }
 
-export async function getAuthenticatedGitHubIntegration(): Promise<AuthenticatedGitHubIntegrationResult> {
+export async function getAuthenticatedGitHubIntegration(options?: { requireInstallation?: boolean }): Promise<AuthenticatedGitHubIntegrationResult> {
   const supabase = await createClient();
   const { data: userData, error } = await supabase.auth.getUser();
 
@@ -98,7 +98,12 @@ export async function getAuthenticatedGitHubIntegration(): Promise<Authenticated
       };
     }
   } catch {
+    if (options?.requireInstallation) {
+      return { ok: false, reason: "forbidden" };
+    }
   }
+
+  if (options?.requireInstallation) return { ok: false, reason: "forbidden" };
 
   if (providerToken) {
     return {
