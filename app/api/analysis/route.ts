@@ -43,13 +43,14 @@ export async function POST(request: Request) {
   }
   if (!integrationResult.ok) {
     const unauthenticated = integrationResult.reason === "unauthenticated";
+    const unavailable = integrationResult.reason === "installation_unavailable";
     return NextResponse.json({
       ok: false,
-      category: unauthenticated ? "GITHUB_AUTHENTICATION_FAILED" : "GITHUB_PERMISSION_DENIED",
-      message: unauthenticated ? "Authentication is required." : "A GitHub installation with access to this repository is required.",
+      category: unauthenticated ? "GITHUB_AUTHENTICATION_FAILED" : unavailable ? "GITHUB_CONTEXT_FAILED" : "GITHUB_PERMISSION_DENIED",
+      message: unauthenticated ? "Authentication is required." : unavailable ? "The GitHub installation could not be resolved." : "A GitHub installation with access to this repository is required.",
       traceId,
       stage: "github.context",
-    }, { status: unauthenticated ? 401 : 403 });
+    }, { status: unauthenticated ? 401 : unavailable ? 502 : 403 });
   }
 
   const result = await analyzeManualPullRequest({
