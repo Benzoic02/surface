@@ -13,7 +13,7 @@ export type AuthenticatedGitHubIntegration = {
 
 export type AuthenticatedGitHubIntegrationResult =
   | { ok: true; integration: AuthenticatedGitHubIntegration }
-  | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" | "installation_missing" | "installation_unavailable" };
+  | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" | "installation_missing" | "installation_unavailable" | "installation_token_unavailable" };
 
 export class GitHubApiError extends Error {
   constructor(
@@ -94,20 +94,41 @@ export async function getAuthenticatedGitHubIntegration(options?: { requireInsta
     }
 
     if (installation?.github_installation_id) {
-      const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
-      return {
-        ok: true,
-        integration: {
-          userId: userData.user.id,
-          providerToken: accessToken.token,
-          githubLogin: installation.github_account_login ?? null,
-        },
-      };
+      try {
+        const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
+        return {
+          ok: true,
+          integration: {
+            userId: userData.user.id,
+            providerToken: accessToken.token,
+            githubLogin: installation.github_account_login ?? null,
+          },
+        };
+      } catch {
+        if (options?.requireInstallation && providerToken) {
+          return {
+            ok: true,
+            integration: { userId: userData.user.id, providerToken, authMode: "session" },
+          };
+        }
+        if (options?.requireInstallation) return { ok: false, reason: "installation_token_unavailable" };
+      }
     }
   } catch {
-    if (options?.requireInstallation) {
-      return { ok: false, reason: "installation_unavailable" };
+    if (options?.requireInstallation && providerToken) {
+      return {
+        ok: true,
+        integration: { userId: userData.user.id, providerToken, authMode: "session" },
+      };
     }
+    if (options?.requireInstallation) return { ok: false, reason: "installation_unavailable" };
+  }
+
+  if (options?.requireInstallation && providerToken) {
+    return {
+      ok: true,
+      integration: { userId: userData.user.id, providerToken, authMode: "session" },
+    };
   }
 
   if (options?.requireInstallation) return { ok: false, reason: "installation_missing" };

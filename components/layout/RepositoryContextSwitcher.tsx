@@ -77,7 +77,6 @@ export default function RepositoryContextSwitcher({
 
   useEffect(() => {
     if (open) {
-      setMenuClosing(false);
       window.requestAnimationFrame(() => {
         setMenuVisible(true);
         inputRef.current?.focus();
@@ -114,6 +113,7 @@ export default function RepositoryContextSwitcher({
           if (open) {
             closeMenu();
           } else {
+            setMenuClosing(false);
             setOpen(true);
           }
           setHighlightedIndex(0);

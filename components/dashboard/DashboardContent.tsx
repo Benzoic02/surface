@@ -9,6 +9,7 @@ import RepositoryCard from "@/components/ui/RepositoryCard";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
 import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
+import type { DashboardProjection } from "@/lib/dashboard/projection";
 import { buildReportHref } from "@/lib/github/report-href";
 import { ChevronLeft, ChevronRight, ExternalLink, GitPullRequest } from "lucide-react";
 
@@ -239,15 +240,13 @@ export default function DashboardContent({
   data,
   availableRepositories = data.repositories,
   selectedRepository = null,
-  analyses = {},
-  lifecycles = {},
+  dashboardProjection,
 }: {
   user: AuthenticatedUser;
   data: AuthenticatedGitHubData;
   availableRepositories?: AuthenticatedGitHubData["repositories"];
   selectedRepository?: AuthenticatedGitHubData["repositories"][number] | null;
-  analyses?: Record<string, SurfaceAnalysisResult | null>;
-  lifecycles?: Record<string, string>;
+  dashboardProjection: DashboardProjection;
 }) {
   const [repositoryPage, setRepositoryPage] = useState(1);
   const displayName = getDisplayName(user);
@@ -263,60 +262,16 @@ export default function DashboardContent({
     repositoryPage * repositoriesPerPage,
   );
 
-  const analyzedEntries = data.pullRequests
-    .map((item) => {
-      const key = `${item.repositoryFullName}#${item.number}`;
-      const analysis = analyses[key] ?? null;
-      const lifecycleStatus = lifecycles[key] ?? (analysis ? "completed" : "not_analyzed");
-      return { item, analysis, lifecycleStatus };
-    })
-    .filter(({ analysis, lifecycleStatus }) => analysis !== null || lifecycleStatus === "queued" || lifecycleStatus === "running" || lifecycleStatus === "failed" || lifecycleStatus === "stale")
-    .sort((a, b) => {
-      const leftTime = a.analysis?.analyzedAt ? new Date(a.analysis.analyzedAt).getTime() : 0;
-      const rightTime = b.analysis?.analyzedAt ? new Date(b.analysis.analyzedAt).getTime() : 0;
-      return rightTime - leftTime;
-    });
-
-  const latestAnalyzed = analyzedEntries.find(({ item }) => item.state === "open") ?? analyzedEntries[0] ?? null;
-  const needsAttention = analyzedEntries.filter(({ analysis }) => (analysis?.findings ?? []).some((finding) => finding.severity === "critical" || finding.severity === "high")).length;
-  const analyzedPullRequests = data.pullRequests.filter((item) => analyses[`${item.repositoryFullName}#${item.number}`] !== null && analyses[`${item.repositoryFullName}#${item.number}`] !== undefined);
-  const highRiskPullRequests = analyzedPullRequests.filter((item) => {
-    const analysis = analyses[`${item.repositoryFullName}#${item.number}`];
-    return analysis?.findings.some((finding) => finding.severity === "critical" || finding.severity === "high");
-  }).length;
-  const dashboardMetrics = analyzedPullRequests.reduce(
-    (totals, item) => {
-      const metrics = analyses[`${item.repositoryFullName}#${item.number}`]?.metrics;
-      return {
-        totalChangedLines: totals.totalChangedLines + (metrics?.totalChangedLines ?? 0),
-        linesToReview: totals.linesToReview + (metrics?.linesToReview ?? 0),
-        estimatedReviewTimeSavedMinutes: totals.estimatedReviewTimeSavedMinutes + (metrics?.estimatedReviewTimeSavedMinutes ?? 0),
-      };
-    },
-    { totalChangedLines: 0, linesToReview: 0, estimatedReviewTimeSavedMinutes: 0 },
-  );
+  const { analyzedEntries, latestAnalyzed, needsAttention, highRiskPullRequests, metrics: dashboardMetrics, attentionItems: projectedAttentionItems } = dashboardProjection;
+  const analyzedPullRequests = analyzedEntries.map(({ item }) => item);
   const savedHours = (dashboardMetrics.estimatedReviewTimeSavedMinutes / 60).toFixed(1);
 
-  const attentionItems = data.pullRequests.map((item) => {
-    const key = `${item.repositoryFullName}#${item.number}`;
-    const analysis = analyses[key] ?? null;
-    const findings = analysis?.findings ?? [];
-
-    let tone: "critical" | "warning" | "muted" = "muted";
-    if (findings.some((finding) => finding.severity === "critical" || finding.severity === "high")) {
-      tone = "critical";
-    } else if (findings.length > 0) {
-      tone = "warning";
-    }
-
-    return {
-      label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
-      path: item.repositoryFullName,
-      tone,
-      item,
-      analysis,
-    };
-  });
+  const attentionItems = projectedAttentionItems.map(({ item, tone }) => ({
+    label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
+    path: item.repositoryFullName,
+    tone,
+    item,
+  }));
 
   const attentionColumns = [
     {

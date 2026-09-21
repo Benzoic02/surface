@@ -25,8 +25,10 @@ export async function GET(request: Request) {
     github: {
       appConfigured,
       privateKeyConfigured,
+      installationRowFound: false,
       installationResolved: false,
       installationTokenCreation: false,
+      installationTokenError: false,
       repositoryAccess: false,
       pullRequestAccess: false,
     },
@@ -57,11 +59,20 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
+    if (installation.error) return NextResponse.json({ ...result, github: { ...result.github, installationLookupError: true } });
+
     const installationId = installation.data?.github_installation_id;
+    result.github.installationRowFound = typeof installationId === "number";
     result.github.installationResolved = typeof installationId === "number" && appConfigured && privateKeyConfigured;
     if (!result.github.installationResolved) return NextResponse.json(result);
 
-    const accessToken = await createGitHubAppInstallationAccessToken(installationId);
+    let accessToken;
+    try {
+      accessToken = await createGitHubAppInstallationAccessToken(installationId);
+    } catch {
+      result.github.installationTokenError = true;
+      return NextResponse.json(result);
+    }
     result.github.installationTokenCreation = configured(accessToken.token);
     if (!result.github.installationTokenCreation) return NextResponse.json(result);
 

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
+import { buildDashboardAnalysisEntries, buildDashboardProjection } from "@/lib/dashboard/projection";
 import { bootstrapLatestRelevantPullRequest } from "@/lib/reports/bootstrap";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
 
@@ -83,6 +84,7 @@ export default async function DashboardPage({
       }),
     ),
   );
+  const dashboardProjection = buildDashboardProjection(buildDashboardAnalysisEntries(pullRequests, analyses, lifecycles));
 
-  return <DashboardContent user={user} data={dashboardData} availableRepositories={result.ok ? result.data.repositories : []} selectedRepository={context.selectedRepository} analyses={analyses} lifecycles={lifecycles} />;
+  return <DashboardContent user={user} data={dashboardData} availableRepositories={result.ok ? result.data.repositories : []} selectedRepository={context.selectedRepository} dashboardProjection={dashboardProjection} />;
 }

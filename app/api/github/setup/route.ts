@@ -126,7 +126,11 @@ export async function GET(request: Request) {
     redirectUrl.searchParams.set("repositories", String(repositories.length));
     redirectUrl.searchParams.set("installation_id", String(persistedInstallation.github_installation_id ?? installationId));
     return NextResponse.redirect(redirectUrl, { status: 302 });
-  } catch {
+  } catch (error) {
+    console.error("GitHub App installation setup failed", {
+      error: error instanceof Error ? error.message : "unknown_error",
+      installationId,
+    });
     return NextResponse.redirect(new URL("/login?error=install_failed", origin), { status: 302 });
   }
 }

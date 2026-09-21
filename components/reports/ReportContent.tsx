@@ -107,7 +107,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 px-3 py-6 lg:px-0">
-      <header className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card sm:p-8">
+      <header className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card sm:p-8">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
             <p className="text-caption uppercase tracking-[0.2em] text-content-muted">{initialData.pullRequest.repositoryFullName}</p>
@@ -155,7 +155,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
       </header>
 
       {loading ? (
-        <section className="rounded-[8px] border border-border bg-bg-elevated p-8 shadow-card">
+        <section className="rounded-[4px] border border-border bg-bg-elevated p-8 shadow-card">
           <div className="flex items-center gap-3 text-content-primary">
             <Loader2 className="h-5 w-5 animate-spin text-teal" />
             <span className="text-h4 font-semibold">Building attention surface...</span>
@@ -163,7 +163,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
           <p className="mt-3 text-body text-content-secondary">Fetching repository context · Evaluating changed files · Assessing evidence · Preparing the review surface</p>
         </section>
       ) : error ? (
-        <section className="rounded-[8px] border border-red-500/20 bg-bg-elevated p-8 shadow-card">
+        <section className="rounded-[4px] border border-red-500/20 bg-bg-elevated p-8 shadow-card">
           <div className="flex items-center gap-3 text-red-300">
             <ShieldAlert className="h-5 w-5" />
             <h2 className="text-h4 font-semibold">Surface could not complete the analysis.</h2>
@@ -171,7 +171,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
           <p className="mt-3 text-body text-content-secondary">{error}</p>
         </section>
       ) : !analysis ? (
-        <section className="rounded-[8px] border border-border bg-bg-elevated p-8 shadow-card">
+        <section className="rounded-[4px] border border-border bg-bg-elevated p-8 shadow-card">
           <div className="flex items-center gap-3 text-content-primary">
             <FileText className="h-5 w-5 text-teal" />
             <h2 className="text-h4 font-semibold">Surface has not analyzed this PR yet.</h2>
@@ -180,14 +180,14 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
         </section>
       ) : (
         <>
-          <section className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+          <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
                 <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Attention Surface</p>
                 <h2 className="mt-3 text-h2 font-semibold text-content-primary">{summary.primaryMessage}</h2>
                 <p className="mt-2 text-body text-content-secondary">{summary.summary}</p>
               </div>
-              <div className="rounded-[6px] border border-border bg-bg-secondary px-4 py-3 text-right">
+              <div className="rounded-[4px] border border-border bg-bg-secondary px-4 py-3 text-right">
                 <div className="text-caption uppercase tracking-[0.16em] text-content-muted">Confidence</div>
                 <div className="mt-1 text-h4 font-semibold text-content-primary">{summary.confidence ? `${Math.round(summary.confidence * 100)}%` : "n/a"}</div>
               </div>
@@ -204,7 +204,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
               ].map(([key, value]) => {
                 const tierKey = key as keyof typeof decisionMeta;
                 return (
-                  <div key={tierKey} className={`rounded-[6px] border p-3 ${decisionMeta[tierKey].className}`}>
+                  <div key={tierKey} className={`rounded-[4px] border p-3 ${decisionMeta[tierKey].className}`}>
                     <div className="text-small uppercase tracking-[0.14em]">{decisionMeta[tierKey].label}</div>
                     <div className="mt-2 text-h4 font-semibold">{String(value)}</div>
                   </div>
@@ -212,27 +212,27 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
               })}
             </div>
 
-            <div className="mt-6 rounded-[6px] border border-border bg-bg-secondary p-4">
+            <div className="mt-6 rounded-[4px] border border-border bg-bg-secondary p-4">
               <div className="flex items-center justify-between gap-2 text-small uppercase tracking-[0.16em] text-content-muted">
                 <span>{changedFileCount} changed files</span>
                 <span>{summary.promotedUnits} promoted</span>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-bg-elevated">
-                <div className="h-full rounded-full bg-gradient-to-r from-teal via-amber to-red-500" style={{ width: `${Math.min(100, Math.max(10, summary.compressionPercent))}%` }} />
+              <div className="mt-3 h-2 overflow-hidden rounded-[4px] bg-bg-elevated">
+                <div className="h-full rounded-[4px] bg-gradient-to-r from-teal via-amber to-red-500" style={{ width: `${Math.min(100, Math.max(10, summary.compressionPercent))}%` }} />
               </div>
               <p className="mt-2 text-small text-content-secondary">Surface compressed {changedFileCount} files into {summary.promotedUnits} attention-worthy review items.</p>
             </div>
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[1.45fr_0.7fr]">
-            <div className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+            <div className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
               <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Changes requiring attention</p>
 
               <div className="mt-4 space-y-3">
                 {attentionItems.map((item, index) => {
                   const open = Boolean(expanded[item.key]);
                   return (
-                    <div key={item.key} className="rounded-[6px] border border-border bg-bg-secondary p-4">
+                    <div key={item.key} className="rounded-[4px] border border-border bg-bg-secondary p-4">
                       <button type="button" className="flex w-full items-center justify-between gap-4 text-left" onClick={() => setExpanded((current) => ({ ...current, [item.key]: !open }))}>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -274,19 +274,19 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
             </div>
 
             <aside className="space-y-6">
-              <div className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+              <div className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
                 <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Validation</p>
                 <p className="mt-3 text-body text-content-primary">{validationState}</p>
                 <p className="mt-3 text-small text-content-secondary">The UI reflects the validation evidence available in the persisted analysis. Missing checks are reported as unavailable rather than assumed to be clean.</p>
               </div>
 
-              <div className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+              <div className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
                 <p className="text-caption uppercase tracking-[0.2em] text-content-muted">AI context</p>
                 <p className="mt-3 text-body text-content-primary">AI context unavailable</p>
                 <p className="mt-3 text-small text-content-secondary">Surface&apos;s deterministic assessment remains the source of truth for this review surface.</p>
               </div>
 
-              <div className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+              <div className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
                 <p className="text-caption uppercase tracking-[0.2em] text-content-muted">What Surface doesn&apos;t know</p>
                 <p className="mt-3 text-body text-content-primary">
                   {analysis.context.complete ? "The available context is complete enough to assess the review surface without guessing." : "Some context was unavailable, so this assessment remains provisional."}
@@ -295,7 +295,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
             </aside>
           </section>
 
-          <section className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+          <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
             <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Evidence</p>
             <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {Object.entries(
@@ -304,7 +304,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
                   return acc;
                 }, {}),
               ).map(([category, count]) => (
-                <div key={category} className="rounded-[6px] border border-border bg-bg-secondary p-4">
+                <div key={category} className="rounded-[4px] border border-border bg-bg-secondary p-4">
                   <p className="text-small uppercase tracking-[0.12em] text-content-muted">{category}</p>
                   <p className="mt-2 text-h4 font-semibold text-content-primary">{count}</p>
                 </div>
@@ -312,7 +312,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
             </div>
           </section>
 
-          <section className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+          <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
             <p className="text-caption uppercase tracking-[0.2em] text-content-muted">Reasoning</p>
             <p className="mt-3 text-body text-content-primary">{analysis.summary}</p>
           </section>
@@ -325,7 +325,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
         </p>
       ) : null}
 
-      <section className="rounded-[8px] border border-border bg-bg-elevated p-6 shadow-card">
+      <section className="rounded-[4px] border border-border bg-bg-elevated p-6 shadow-card">
         <p className="text-caption uppercase tracking-[0.18em] text-content-muted">Changed files</p>
         <div className="mt-4 space-y-3">
           {initialData.changedFiles.map((file) => (

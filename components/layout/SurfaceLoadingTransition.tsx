@@ -107,11 +107,72 @@ export default function SurfaceLoadingTransition() {
       aria-live="polite"
       aria-label="Loading"
     >
-      <div className="surface-loading-mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
+      <svg className="surface-loading-mark" viewBox="0 0 800 800" role="presentation" aria-hidden="true">
+        <rect x="0" y="0" width="100" height="100" className="r-1" />
+        <rect x="100" y="0" width="100" height="100" className="r-7" />
+        <rect x="200" y="0" width="100" height="100" className="r-3" />
+        <rect x="300" y="0" width="100" height="100" className="r-12" />
+        <rect x="400" y="0" width="100" height="100" className="r-5" />
+        <rect x="500" y="0" width="100" height="100" className="r-15" />
+        <rect x="600" y="0" width="100" height="100" className="r-2" />
+        <rect x="700" y="0" width="100" height="100" className="r-9" />
+        <rect x="0" y="100" width="100" height="100" className="r-14" />
+        <rect x="100" y="100" width="100" height="100" className="r-4" />
+        <rect x="200" y="100" width="100" height="100" className="r-11" />
+        <rect x="300" y="100" width="100" height="100" className="r-8" />
+        <rect x="400" y="100" width="100" height="100" className="r-16" />
+        <rect x="500" y="100" width="100" height="100" className="r-6" />
+        <rect x="600" y="100" width="100" height="100" className="r-10" />
+        <rect x="700" y="100" width="100" height="100" className="r-13" />
+        <rect x="0" y="200" width="100" height="100" className="r-6" />
+        <rect x="100" y="200" width="100" height="100" className="r-13" />
+        <rect x="200" y="200" width="100" height="100" className="r-2" />
+        <rect x="300" y="200" width="100" height="100" className="r-10" />
+        <rect x="400" y="200" width="100" height="100" className="r-7" />
+        <rect x="500" y="200" width="100" height="100" className="r-1" />
+        <rect x="600" y="200" width="100" height="100" className="r-14" />
+        <rect x="700" y="200" width="100" height="100" className="r-5" />
+        <rect x="0" y="300" width="100" height="100" className="r-9" />
+        <rect x="100" y="300" width="100" height="100" className="r-15" />
+        <rect x="200" y="300" width="100" height="100" className="r-5" />
+        <rect x="300" y="300" width="100" height="100" className="r-3" />
+        <rect x="400" y="300" width="100" height="100" className="r-12" />
+        <rect x="500" y="300" width="100" height="100" className="r-8" />
+        <rect x="600" y="300" width="100" height="100" className="r-4" />
+        <rect x="700" y="300" width="100" height="100" className="r-11" />
+        <rect x="0" y="400" width="100" height="100" className="r-12" />
+        <rect x="100" y="400" width="100" height="100" className="r-3" />
+        <rect x="200" y="400" width="100" height="100" className="r-16" />
+        <rect x="300" y="400" width="100" height="100" className="r-7" />
+        <rect x="400" y="400" width="100" height="100" className="r-2" />
+        <rect x="500" y="400" width="100" height="100" className="r-11" />
+        <rect x="600" y="400" width="100" height="100" className="r-15" />
+        <rect x="700" y="400" width="100" height="100" className="r-1" />
+        <rect x="0" y="500" width="100" height="100" className="r-8" />
+        <rect x="100" y="500" width="100" height="100" className="r-10" />
+        <rect x="200" y="500" width="100" height="100" className="r-1" />
+        <rect x="300" y="500" width="100" height="100" className="r-14" />
+        <rect x="400" y="500" width="100" height="100" className="r-6" />
+        <rect x="500" y="500" width="100" height="100" className="r-4" />
+        <rect x="600" y="500" width="100" height="100" className="r-13" />
+        <rect x="700" y="500" width="100" height="100" className="r-7" />
+        <rect x="0" y="600" width="100" height="100" className="r-4" />
+        <rect x="100" y="600" width="100" height="100" className="r-16" />
+        <rect x="200" y="600" width="100" height="100" className="r-8" />
+        <rect x="300" y="600" width="100" height="100" className="r-5" />
+        <rect x="400" y="600" width="100" height="100" className="r-10" />
+        <rect x="500" y="600" width="100" height="100" className="r-13" />
+        <rect x="600" y="600" width="100" height="100" className="r-3" />
+        <rect x="700" y="600" width="100" height="100" className="r-12" />
+        <rect x="0" y="700" width="100" height="100" className="r-11" />
+        <rect x="100" y="700" width="100" height="100" className="r-2" />
+        <rect x="200" y="700" width="100" height="100" className="r-15" />
+        <rect x="300" y="700" width="100" height="100" className="r-9" />
+        <rect x="400" y="700" width="100" height="100" className="r-14" />
+        <rect x="500" y="700" width="100" height="100" className="r-7" />
+        <rect x="600" y="700" width="100" height="100" className="r-6" />
+        <rect x="700" y="700" width="100" height="100" className="r-16" />
+      </svg>
     </div>
   );
 }

@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { upsertGitHubInstallation, getGitHubInstallationForUser, markGitHubInstallationDeleted } from "@/lib/github/installations";
 
-const { createClientMock } = vi.hoisted(() => ({
+const { createAdminClientMock, createClientMock } = vi.hoisted(() => ({
+  createAdminClientMock: vi.fn(),
   createClientMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
+  createAdminClient: createAdminClientMock,
   createClient: createClientMock,
 }));
 
@@ -31,7 +33,7 @@ describe("GitHub installation persistence", () => {
       error: null,
     });
 
-    createClientMock.mockResolvedValue({
+    createAdminClientMock.mockReturnValue({
       from: vi.fn(() => ({
         upsert: vi.fn(() => ({ select: vi.fn(() => ({ single })) })),
       })),

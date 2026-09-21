@@ -124,12 +124,12 @@ export async function syncPullRequest(
 
   const { data, error } = await supabase
     .from("pull_requests")
-    .upsert(pullRequestRecord(userId, persistedRepositoryId, pullRequest), { onConflict: "repository_id, github_pr_id" })
+    .upsert(pullRequestRecord(userId, persistedRepositoryId, pullRequest), { onConflict: "user_id, repository_full_name, github_pr_number" })
     .select("id")
     .single();
 
   if (error || !data) {
-    throw new Error("Pull request persistence failed");
+    throw new Error(`Pull request persistence failed: ${error?.message ?? "no row returned"}`);
   }
 
   if (files && files.length > 0) {
@@ -142,7 +142,7 @@ export async function syncPullRequest(
       .upsert(fileRows, { onConflict: "pull_request_id, filename" });
 
     if (fileResult.error) {
-      throw new Error("Changed-file persistence failed");
+      throw new Error(`Changed-file persistence failed: ${fileResult.error.message}`);
     }
   }
 
