@@ -1,5 +1,5 @@
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
-import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
+import { buildPullRequestAnalysisContext, type PullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { saveAnalysisResult } from "@/lib/analysis/repository";
 import { createAnalysisJob } from "@/lib/analysis/jobs";
 import { buildSurfaceAttentionResult, type SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
@@ -8,9 +8,9 @@ import { reasonAboutAttention, GeminiReasoningProvider } from "@/lib/analysis/re
 import type { SurfaceAnalysisFinding } from "@/lib/analysis/types";
 import { createAnalysisTraceId, logAnalysisEvent } from "@/lib/analysis/trace";
 
-function createReasoningProvider(): SurfaceReasoningProvider {
-  if (typeof GeminiReasoningProvider === "function") {
-    return new GeminiReasoningProvider();
+function createReasoningProvider(context: PullRequestAnalysisContext): SurfaceReasoningProvider {
+  if (process.env.GEMINI_API_KEY && typeof GeminiReasoningProvider === "function") {
+    return new GeminiReasoningProvider(context);
   }
 
   return {
@@ -42,6 +42,7 @@ export type AnalyzePullRequestIntelligenceOptions = {
   baseSha?: string | null;
   useAdminDatabase?: boolean;
   traceId?: string;
+  context?: PullRequestAnalysisContext;
 };
 
 export type CanonicalAssessmentResult = SurfaceAttentionAssessment & {
@@ -157,30 +158,67 @@ export async function analyzePullRequestIntelligence(
   integration: AuthenticatedGitHubIntegration,
   options: AnalyzePullRequestIntelligenceOptions,
 ): Promise<AnalyzePullRequestIntelligenceResult> {
-  const { userId, repositoryOwner, repositoryName, pullRequestNumber, triggerType = "manual", headSha, baseSha, useAdminDatabase } = options;
+  const { userId, repositoryOwner, repositoryName, pullRequestNumber, triggerType = "manual", headSha, baseSha, useAdminDatabase, context: providedContext } = options;
   const traceId = options.traceId ?? createAnalysisTraceId();
   const startedAt = Date.now();
   const safeContext = { traceId, owner: repositoryOwner, repository: repositoryName, pullNumber: pullRequestNumber, headSha: headSha ?? null, analysisVersion: "v1" };
 
   try {
     logAnalysisEvent("analysis.start", safeContext);
-    logAnalysisEvent("github.context.start", safeContext);
-    const pullRequest = await getPullRequest(integration, repositoryOwner, repositoryName, pullRequestNumber);
-    const files = await getPullRequestFiles(integration, repositoryOwner, repositoryName, pullRequestNumber);
-    const context = buildPullRequestAnalysisContext(pullRequest, files);
-    logAnalysisEvent("github.context.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt, changedFiles: files.files.length });
+    const context = providedContext ?? buildPullRequestAnalysisContext(
+      await getPullRequest(integration, repositoryOwner, repositoryName, pullRequestNumber),
+      await getPullRequestFiles(integration, repositoryOwner, repositoryName, pullRequestNumber),
+    );
+    const pullRequest = context.pullRequest;
+    const files = { files: context.changedFiles };
+    if (!providedContext) {
+      logAnalysisEvent("github.context.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt, changedFiles: files.files.length });
+    }
 
     if (!context.completeness.complete) {
-      logAnalysisEvent("analysis.failed", { ...safeContext, stage: "context", category: "ANALYSIS_CONTEXT_INVALID", duration: Date.now() - startedAt });
+      logAnalysisEvent("analysis.context.failed", { ...safeContext, headSha: pullRequest.headSha, stage: "analysis.context", category: "ANALYSIS_CONTEXT_INVALID", duration: Date.now() - startedAt });
       return { ok: false, error: "incomplete_context", status: 422, context: context.completeness };
     }
 
-    logAnalysisEvent("analysis.pipeline.start", { ...safeContext, headSha: pullRequest.headSha });
-    const assessment = buildSurfaceAttentionResult(context);
-    logAnalysisEvent("analysis.pipeline.deterministic.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
-    const reviewDecision = buildReviewDecision(assessment);
-    const reasoning = await reasonAboutAttention(assessment, createReasoningProvider());
-    logAnalysisEvent("analysis.pipeline.ai.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
+    logAnalysisEvent("analysis.context.validated", { ...safeContext, headSha: pullRequest.headSha, stage: "analysis.context", duration: Date.now() - startedAt });
+    logAnalysisEvent("deterministic.analysis.start", { ...safeContext, headSha: pullRequest.headSha });
+    let assessment: SurfaceAttentionAssessment;
+    try {
+      assessment = buildSurfaceAttentionResult(context);
+    } catch (error) {
+      logAnalysisEvent("deterministic.analysis.failed", { ...safeContext, headSha: pullRequest.headSha, category: "DETERMINISTIC_ANALYSIS_FAILED", duration: Date.now() - startedAt });
+      throw error;
+    }
+    logAnalysisEvent("deterministic.analysis.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
+    logAnalysisEvent("evidence.start", { ...safeContext, headSha: pullRequest.headSha });
+    logAnalysisEvent("evidence.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
+    logAnalysisEvent("review-decision.start", { ...safeContext, headSha: pullRequest.headSha });
+    let reviewDecision: ReturnType<typeof buildReviewDecision>;
+    try {
+      reviewDecision = buildReviewDecision(assessment);
+    } catch (error) {
+      logAnalysisEvent("analysis.failed", { ...safeContext, headSha: pullRequest.headSha, stage: "review-decision", category: "REVIEW_DECISION_FAILED", duration: Date.now() - startedAt });
+      throw error;
+    }
+    logAnalysisEvent("review-decision.success", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
+    const reasoningContextSize = assessment.changeUnits.filter((unit) => unit.reviewPriority === "must_review" || unit.reviewPriority === "review").length;
+    const aiConfigured = Boolean(process.env.GEMINI_API_KEY);
+    if (reasoningContextSize === 0 || !aiConfigured) {
+      logAnalysisEvent("ai.reasoning.skipped", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
+    } else {
+      logAnalysisEvent("ai.reasoning.start", { ...safeContext, headSha: pullRequest.headSha });
+    }
+    let reasoning: Awaited<ReturnType<typeof reasonAboutAttention>>;
+    try {
+      reasoning = await reasonAboutAttention(assessment, createReasoningProvider(context));
+    } catch (error) {
+      logAnalysisEvent("ai.reasoning.failed", { ...safeContext, headSha: pullRequest.headSha, category: "AI_PROVIDER_ERROR", duration: Date.now() - startedAt });
+      throw error;
+    }
+    if (reasoningContextSize > 0 && aiConfigured) {
+      const fallbackUsed = reasoning.uncertainty.some((item) => /provider was unavailable|failed|timed out/i.test(item));
+      logAnalysisEvent(fallbackUsed ? "ai.reasoning.failed" : "ai.reasoning.success", { ...safeContext, headSha: pullRequest.headSha, category: fallbackUsed ? "AI_PROVIDER_ERROR" : undefined, duration: Date.now() - startedAt });
+    }
     const analysis = buildCanonicalAnalysis(assessment, reviewDecision, reasoning);
 
     const job = createAnalysisJob({
@@ -195,6 +233,7 @@ export async function analyzePullRequestIntelligence(
     });
 
     const changedFiles = Array.isArray(context.changedFiles) ? context.changedFiles : [];
+    logAnalysisEvent("analysis.persistence.start", { ...safeContext, headSha: pullRequest.headSha });
     const persisted = await saveAnalysisResult({
       userId,
       pullRequest,

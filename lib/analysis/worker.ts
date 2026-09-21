@@ -3,6 +3,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
 import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
+import { getPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { type AuthenticatedGitHubIntegration } from "@/lib/github/service";
 import {
   getAnalysisJob,
@@ -199,6 +200,7 @@ export async function executeAnalysisJob(job: AnalysisJob, options?: { traceId?:
       providerToken: accessToken.token,
       authMode: "session",
     };
+    const context = await getPullRequestAnalysisContext(integration, repository.owner, repository.name, pullRequest.number);
     const result = await analyzePullRequestIntelligence(integration, {
       userId: job.user_id,
       repositoryOwner: repository.owner,
@@ -209,6 +211,7 @@ export async function executeAnalysisJob(job: AnalysisJob, options?: { traceId?:
       baseSha: job.base_sha,
       useAdminDatabase: true,
       traceId: options?.traceId,
+      context,
     });
     if (!result.ok) {
       const failed = await markAnalysisJobFailed(job, { code: `ANALYSIS_${result.error.toUpperCase()}`, message: result.error });

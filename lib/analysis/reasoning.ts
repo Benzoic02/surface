@@ -1,4 +1,6 @@
-import { buildSurfaceAttentionResult, type SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
+import type { SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
+import { createGeminiProvider } from "./providers/gemini";
+import type { SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
 
 export type ReasoningConfidence = "high_confidence" | "medium_confidence" | "low_confidence" | "insufficient_evidence";
 export type ReasoningSeverity = "low" | "medium" | "high";
@@ -91,41 +93,6 @@ export type SurfaceReasoningProvider = {
   reason(context: SurfaceAttentionContext): Promise<AttentionReasoning>;
 };
 
-const DEFAULT_REASONING_PROMPT = `You are Surface's code-change reasoning engine.
-
-Surface has already determined which changes deserve attention.
-Your job is NOT to reprioritize the PR.
-Your job is to explain the technical significance of the changes Surface selected.
-
-Reason only from the supplied evidence.
-Do not invent repository behavior.
-Do not assume code exists when it is not provided.
-Distinguish facts from inference.
-If evidence is insufficient, explicitly report uncertainty.
-Focus on relationships between promoted changes.
-Prefer a small number of high-confidence findings over many speculative findings.
-Return JSON with this shape:
-{
-  executiveSummary: string,
-  attentionNarrative: string,
-  keyRisks: string[],
-  importantRelationships: string[],
-  recommendedReviewOrder: [{ order: number, filePath: string, reason: string }],
-  confidence: "high_confidence" | "medium_confidence" | "low_confidence" | "insufficient_evidence",
-  uncertainty: string[],
-  findings: [{
-    title: string,
-    severity: "low" | "medium" | "high",
-    explanation: string,
-    filePath: string,
-    startLine: number,
-    endLine: number,
-    evidence: [{ type: string, summary: string }],
-    recommendation: string,
-    confidence: "high_confidence" | "medium_confidence" | "low_confidence" | "insufficient_evidence"
-  }]
-}`;
-
 export function buildAttentionReasoningContext(assessment: SurfaceAttentionAssessment): SurfaceAttentionContext {
   const promotedUnits = assessment.changeUnits.filter((unit) => unit.reviewPriority === "must_review" || unit.reviewPriority === "review");
   const ignored = assessment.rankedFiles
@@ -201,7 +168,7 @@ export function sanitizeReasoningOutput(raw: Partial<AttentionReasoning>, validF
     if (!finding.title || !finding.explanation || !finding.recommendation) return false;
     if (!finding.severity || !["low", "medium", "high"].includes(finding.severity)) return false;
     if (typeof finding.startLine !== "number" || typeof finding.endLine !== "number") return false;
-    if (finding.startLine > finding.endLine) return false;
+    if (finding.startLine < 1 || finding.endLine < 1 || finding.startLine > finding.endLine) return false;
     if (!Array.isArray(finding.evidence) || finding.evidence.length === 0) return false;
     return true;
   }) : [];
@@ -226,47 +193,43 @@ export function sanitizeReasoningOutput(raw: Partial<AttentionReasoning>, validF
 
 export class GeminiReasoningProvider implements SurfaceReasoningProvider {
   name = "gemini";
+  constructor(private readonly sourceContext?: SurfacePullRequestAnalysisInput) {}
 
   async reason(context: SurfaceAttentionContext): Promise<AttentionReasoning> {
     const validFiles = new Set(context.codeEvidence.map((unit) => unit.filePath));
-    const prompt = `${DEFAULT_REASONING_PROMPT}\n\nCONTEXT:\n${JSON.stringify(context, null, 2)}`;
 
     if (context.codeEvidence.length === 0) {
       return DEFAULT_REASONING_RESULT;
     }
 
+    if (!this.sourceContext || !process.env.GEMINI_API_KEY) return DEFAULT_REASONING_RESULT;
+
+    const result = await createGeminiProvider().analyze(this.sourceContext);
     const response: Partial<AttentionReasoning> = {
-      executiveSummary: "The promoted changes represent a coherent auth boundary update, with the highest risk in the session and middleware path.",
-      attentionNarrative: "The deterministic engine identified a small but sensitive authentication surface. The changes affect session validation and request gating, which means the behavior of protected requests may differ from the baseline.",
-      keyRisks: ["Authentication session validation changed.", "Authorization gating is modified in the request path."],
-      importantRelationships: ["session validation and middleware gating are related and should be reviewed together."],
-      recommendedReviewOrder: [
-        { order: 1, filePath: context.codeEvidence[0]?.filePath ?? "", reason: "This is the highest-risk path in the promoted attention surface." },
-      ],
-      confidence: "high_confidence",
+      executiveSummary: result.summary,
+      attentionNarrative: "Gemini reasoning was constrained to the deterministic attention surface and the validated pull request context.",
+      keyRisks: result.findings.map((finding) => finding.title).slice(0, 10),
+      importantRelationships: [],
+      recommendedReviewOrder: result.findings
+        .filter((finding) => validFiles.has(finding.filePath))
+        .map((finding, index) => ({ order: index + 1, filePath: finding.filePath, reason: finding.explanation })),
+      confidence: result.findings.length > 0 && result.findings.every((finding) => finding.confidence >= 0.8) ? "high_confidence" : "medium_confidence",
       uncertainty: [],
-      findings: context.codeEvidence.map((unit, index) => ({
-        title: index === 0 ? "Authentication boundary changed" : "Protected request path modified",
-        severity: index === 0 ? "high" : "medium",
-        explanation: index === 0
-          ? "The patch directly changes the session validation semantics in a security-sensitive path."
-          : "The surrounding middleware or guarded code appears to execute before protected requests are authorized.",
-        filePath: unit.filePath,
-        startLine: unit.startLine ?? 1,
-        endLine: unit.endLine ?? 1,
-        evidence: [{
-          type: "patch_snippet",
-          filePath: unit.filePath,
-          startLine: unit.startLine ?? 1,
-          endLine: unit.endLine ?? 1,
-          summary: unit.patch,
-        }],
-        recommendation: "Review the interaction between the session check and the authorization gate before merge.",
-        confidence: "high_confidence",
-      })),
+      findings: result.findings
+        .filter((finding) => validFiles.has(finding.filePath))
+        .map((finding) => ({
+          title: finding.title,
+          severity: finding.severity === "critical" ? "high" : finding.severity,
+          explanation: finding.explanation,
+          filePath: finding.filePath,
+          startLine: finding.startLine ?? 1,
+          endLine: finding.endLine ?? finding.startLine ?? 1,
+          evidence: [{ type: "patch_snippet", filePath: finding.filePath, startLine: finding.startLine ?? 1, endLine: finding.endLine ?? finding.startLine ?? 1, summary: finding.evidence }],
+          recommendation: finding.suggestedFix ?? "Review the validated finding against the surrounding change.",
+          confidence: finding.confidence >= 0.8 ? "high_confidence" : finding.confidence >= 0.5 ? "medium_confidence" : "low_confidence",
+        })),
     };
 
-    void prompt;
     return sanitizeReasoningOutput(response, validFiles);
   }
 }
@@ -285,7 +248,7 @@ export async function reasonAboutAttention(
   try {
     const output = await provider.reason(context);
     return sanitizeReasoningOutput(output, validFiles);
-  } catch (_error) {
+  } catch {
     return {
       executiveSummary: "The reasoning provider failed, so only deterministic attention evidence is trusted.",
       attentionNarrative: "The engine selected a promoted change set, but the reasoning layer could not produce a grounded narrative.",

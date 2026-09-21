@@ -63,7 +63,7 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
 
     try {
       setSyncStatus("syncing");
-      const response = await fetch("/api/repositories/sync-analyze", {
+      const response = await fetch("/api/analysis", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -74,44 +74,16 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
       });
 
       if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string; traceId?: string };
+        const payload = (await response.json().catch(() => ({}))) as { category?: string; message?: string; traceId?: string; stage?: string };
         setSyncStatus("failed");
-        setError(`${payload.message ?? "Surface could not complete the analysis."}${payload.traceId ? ` Trace: ${payload.traceId}` : ""}`);
+        setError(`${payload.message ?? "Surface could not complete the analysis."}${payload.category ? ` [${payload.category}]` : ""}${payload.stage ? ` Stage: ${payload.stage}` : ""}${payload.traceId ? ` Trace: ${payload.traceId}` : ""}`);
         return;
       }
 
-      const payload = (await response.json()) as { status?: string; error?: string; jobId?: string; traceId?: string };
-      if (payload.status === "queued") setSyncStatus("queued");
-      if (payload.status === "analyzing") setSyncStatus("analyzing");
-      if (payload.status === "complete") {
-        setSyncStatus("complete");
-        window.location.reload();
-      } else {
-        const pollStartedAt = Date.now();
-        const poll = async (): Promise<void> => {
-          if (Date.now() - pollStartedAt > 90_000) {
-            setSyncStatus("failed");
-            setError("Analysis is still queued. Refresh this report shortly to see the result.");
-            return;
-          }
-
-          const statusResponse = await fetch(`/api/repositories/sync-analyze?owner=${encodeURIComponent(initialData.pullRequest.repositoryOwner)}&repository=${encodeURIComponent(initialData.pullRequest.repositoryName)}&number=${initialData.pullRequest.number}`, { cache: "no-store" });
-          const statusPayload = (await statusResponse.json()) as { status?: string; error?: string; traceId?: string };
-          if (statusPayload.status === "complete") {
-            setSyncStatus("complete");
-            window.location.reload();
-            return;
-          }
-          if (statusPayload.status === "failed" || statusPayload.status === "stale") {
-            setSyncStatus("failed");
-            setError(`${statusPayload.error ?? "ANALYSIS_FAILED"}${statusPayload.traceId ? ` Trace: ${statusPayload.traceId}` : ""}`);
-            return;
-          }
-          setSyncStatus(statusPayload.status === "running" ? "analyzing" : "queued");
-          window.setTimeout(() => void poll(), 2000);
-        };
-        await poll();
-      }
+      const payload = (await response.json()) as { ok?: boolean; analysis?: SurfaceAnalysisResult; traceId?: string };
+      if (!payload.ok || !payload.analysis) throw new Error(`Analysis response was incomplete${payload.traceId ? ` Trace: ${payload.traceId}` : ""}`);
+      setSyncStatus("complete");
+      window.location.reload();
     } catch {
       setSyncStatus("failed");
       setError("Surface could not complete the analysis. Please try again.");

@@ -5,7 +5,7 @@ import {
   MAX_PULL_REQUEST_FILE_PAGES,
   PULL_REQUEST_FILES_PER_PAGE,
 } from "@/lib/pull-requests/service";
-import { buildPullRequestAnalysisContext } from "@/lib/pull-requests/context";
+import { buildPullRequestAnalysisContext, getPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { githubJson, type AuthenticatedGitHubIntegration } from "@/lib/github/service";
 import type { SurfacePullRequestDetails } from "@/lib/github/types";
 
@@ -264,5 +264,39 @@ describe("bounded Surface pull request context", () => {
     });
 
     expect(result.completeness).toEqual({ complete: false, filesTruncated: true, patchesTruncated: false, filesOmitted: 0 });
+  });
+
+  it("keeps all fourteen changed files for a closed PR in the canonical context", async () => {
+    mockedGithubJson
+      .mockResolvedValueOnce({
+        id: 501,
+        number: 17,
+        title: "Closed production pull request",
+        body: null,
+        state: "closed",
+        draft: false,
+        merged: false,
+        html_url: "https://github.com/Benzoic02/Surface/pull/17",
+        user: { login: "octocat" },
+        created_at: "2026-08-20T10:00:00Z",
+        updated_at: "2026-08-23T10:00:00Z",
+        closed_at: "2026-08-23T10:00:00Z",
+        merged_at: null,
+        labels: [],
+        base: { ref: "main", sha: "base-sha" },
+        head: { ref: "feature/17", sha: "head-sha" },
+        additions: 309,
+        deletions: 47,
+        changed_files: 14,
+        repository: { full_name: "Benzoic02/Surface" },
+      })
+      .mockResolvedValueOnce(Array.from({ length: 14 }, (_, index) => fileFixture({ filename: `actual/file-${index + 1}.ts` })));
+
+    const result = await getPullRequestAnalysisContext(integration, "Benzoic02", "Surface", 17);
+    expect(result.pullRequest.state).toBe("closed");
+    expect(result.changedFiles).toHaveLength(14);
+    expect(result.changedFiles.map((file) => file.path)).toEqual(Array.from({ length: 14 }, (_, index) => `actual/file-${index + 1}.ts`));
+    expect(result.changedFiles.every((file) => file.patch && !file.patchOmitted)).toBe(true);
+    expect(result.completeness.complete).toBe(true);
   });
 });
