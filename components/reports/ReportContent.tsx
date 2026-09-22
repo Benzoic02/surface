@@ -21,10 +21,13 @@ function formatDate(value: string | null | undefined) {
 
 export function buildAttentionSummary(data: ReportPageData) {
   const findings = data.analysis?.findings ?? [];
-  const mustReview = findings.filter((finding) => finding.severity === "critical" || finding.severity === "high").length;
-  const review = findings.filter((finding) => finding.severity === "medium").length;
-  const skim = findings.filter((finding) => finding.severity === "low").length;
-  const totalFiles = Math.max(data.changedFiles.length || 1, 1);
+  const canonicalCounts = data.analysis?.attention?.counts;
+  const mustReview = canonicalCounts?.mustReview ?? findings.filter((finding) => finding.severity === "critical" || finding.severity === "high").length;
+  const review = canonicalCounts?.review ?? findings.filter((finding) => finding.severity === "medium").length;
+  const skim = canonicalCounts?.skim ?? findings.filter((finding) => finding.severity === "low").length;
+  const totalFiles = canonicalCounts
+    ? Math.max(canonicalCounts.mustReview + canonicalCounts.review + canonicalCounts.skim + canonicalCounts.ignore, 1)
+    : Math.max(data.changedFiles.length || 1, 1);
   const promotedUnits = mustReview + review;
   const compressionPercent = totalFiles ? Math.max(0, Math.round(((totalFiles - promotedUnits) / totalFiles) * 100)) : 0;
   const confidence = findings.length
@@ -93,11 +96,20 @@ export function ReportContent({ initialData }: { initialData: ReportPageData }) 
     }
   };
 
-  const attentionItems = (analysis?.findings ?? []).map((finding, index) => ({
-    ...finding,
-    key: `${finding.filePath}-${index}`,
-    decision: severityToDecision(finding.severity),
-  }));
+  const attentionItems = analysis?.attention
+    ? analysis.attention.items.map((item, index) => ({
+        ...item,
+        key: `${item.filePath}-${index}`,
+        category: "canonical",
+        evidence: item.explanation,
+        confidence: 0,
+        suggestedFix: null,
+      }))
+    : (analysis?.findings ?? []).map((finding, index) => ({
+        ...finding,
+        key: `${finding.filePath}-${index}`,
+        decision: severityToDecision(finding.severity),
+      }));
 
   const validationState = analysis
     ? analysis.context.complete

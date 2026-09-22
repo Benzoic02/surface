@@ -13,8 +13,12 @@ export type DashboardAnalysisEntry = {
 
 export type DashboardAttentionEntry = {
   item: SurfacePullRequest;
-  analysis: SurfaceAnalysisResult;
+  analysis: SurfaceAnalysisResult | null;
   tone: "critical" | "warning" | "muted";
+  filePath: string;
+  title: string;
+  explanation: string;
+  decision: "must_review" | "review" | "skim" | "ignore";
 };
 
 export type DashboardProjection = {
@@ -63,21 +67,8 @@ export function buildDashboardProjection(entries: DashboardAnalysisEntry[]): Das
     });
 
   const latestAnalyzed = analyzedEntries[0] ?? null;
-  const attentionItems = analyzedEntries.flatMap((entry) => {
-    if (!entry.analysis) {
-      return [];
-    }
-
-    const findings = entry.analysis.findings;
-    const tone: DashboardAttentionEntry["tone"] = findings.some((finding) => finding.severity === "critical" || finding.severity === "high")
-      ? "critical"
-      : findings.length > 0
-        ? "warning"
-        : "muted";
-
-    return [{ item: entry.item, analysis: entry.analysis, tone }];
-  });
-  const highRiskPullRequests = attentionItems.filter((entry) => entry.tone === "critical").length;
+  const attentionItems = latestAnalyzed ? buildAttentionItems(latestAnalyzed) : [];
+  const highRiskPullRequests = analyzedEntries.filter((entry) => isHighRiskAnalysis(entry.analysis)).length;
   const metrics = analyzedEntries.reduce(
     (totals, entry) => {
       const analysisMetrics = entry.analysis?.metrics;
@@ -105,4 +96,37 @@ function normalizeLifecycleStatus(status: string): DashboardAnalysisStatus {
   return status === "queued" || status === "running" || status === "failed" || status === "stale"
     ? status
     : "not_analyzed";
+}
+
+function buildAttentionItems(entry: DashboardAnalysisEntry): DashboardAttentionEntry[] {
+  if (!entry.analysis) return [];
+
+  const persistedItems = entry.analysis.attention?.items;
+  if (entry.analysis.attention) {
+    return (persistedItems ?? []).map((unit) => ({
+      item: entry.item,
+      analysis: entry.analysis,
+      tone: unit.decision === "must_review" || unit.decision === "review" ? "critical" : unit.decision === "skim" ? "warning" : "muted",
+      filePath: unit.filePath,
+      title: unit.title,
+      explanation: unit.explanation,
+      decision: unit.decision,
+    }));
+  }
+
+  return entry.analysis.findings.map((finding) => ({
+    item: entry.item,
+    analysis: entry.analysis,
+    tone: finding.severity === "critical" || finding.severity === "high" ? "critical" : "warning",
+    filePath: finding.filePath,
+    title: finding.title,
+    explanation: finding.explanation,
+    decision: finding.severity === "critical" || finding.severity === "high" ? "must_review" : finding.severity === "medium" ? "review" : "skim",
+  }));
+}
+
+function isHighRiskAnalysis(analysis: SurfaceAnalysisResult | null): boolean {
+  if (!analysis) return false;
+  if (analysis.attention) return analysis.attention.counts.mustReview > 0;
+  return analysis.findings.some((finding) => finding.severity === "critical" || finding.severity === "high");
 }

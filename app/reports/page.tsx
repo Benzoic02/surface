@@ -3,10 +3,8 @@ import AppShell from "@/components/layout/AppShell";
 import { ReportsWorkspace } from "@/components/reports/ReportsWorkspace";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
-import { getAuthenticatedGitHubIntegration } from "@/lib/github/service";
-import { getLatestAnalysisForPullRequest, getPullRequestAnalysisLifecycle } from "@/lib/analysis/repository";
+import { getDashboardAnalysisState } from "@/lib/analysis/repository";
 import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
-import { bootstrapLatestRelevantPullRequest } from "@/lib/reports/bootstrap";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
 
 type Decision = "must_review" | "review" | "skim" | "ignore";
@@ -48,61 +46,32 @@ export default async function ReportsPage({
     githubResult.ok ? githubResult.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
     requestedRepositoryValue,
   );
-  const integrationResult = await getAuthenticatedGitHubIntegration();
-  let latestBootstrap = null;
-  if (integrationResult.ok) {
-    try {
-      latestBootstrap = await bootstrapLatestRelevantPullRequest(
-        integrationResult.integration,
-        context.selectedRepository,
-      );
-    } catch (error) {
-      console.warn("Surface reports bootstrap failed", {
-        userId: integrationResult.integration.userId,
-        error: error instanceof Error ? error.message : "unknown_error",
-      });
-    }
-  }
+  const pullRequests = context.data.pullRequests;
+  const persistedState = await getDashboardAnalysisState({ userId: user.id, pullRequests });
 
-  const latestPullRequest = latestBootstrap?.pullRequest;
-  const pullRequests = latestPullRequest && !context.data.pullRequests.some(
-    (pullRequest) => pullRequest.repositoryFullName === latestPullRequest.repositoryFullName && pullRequest.number === latestPullRequest.number,
-  )
-    ? [...context.data.pullRequests, latestPullRequest]
-    : context.data.pullRequests;
-
-  const records = await Promise.all(
-    pullRequests.map(async (pullRequest) => {
-      const analysis = await getLatestAnalysisForPullRequest({
-        userId: user.id,
-        repositoryFullName: pullRequest.repositoryFullName,
-        pullRequestNumber: pullRequest.number,
-      });
-      const lifecycle = await getPullRequestAnalysisLifecycle({
-        userId: user.id,
-        repositoryFullName: pullRequest.repositoryFullName,
-        pullRequestNumber: pullRequest.number,
-      });
+  const records = pullRequests.map((pullRequest) => {
+      const key = `${pullRequest.repositoryFullName}#${pullRequest.number}`;
+      const analysis = persistedState.analyses[key];
+      const lifecycleStatus = persistedState.lifecycles[key] ?? "not_analyzed";
       const findings = analysis?.findings ?? [];
       const assessmentView = buildAssessmentView(analysis, {
-        status: lifecycle.latestStatus,
+        status: lifecycleStatus as "not_analyzed" | "queued" | "running" | "completed" | "failed" | "stale",
         analyzedAt: analysis?.analyzedAt ?? null,
         id: analysis?.pullRequest.id ?? null,
-        headSha: null,
-        stale: !analysis || lifecycle.latestStatus !== "completed",
-        current: Boolean(analysis && lifecycle.latestStatus === "completed"),
+        headSha: pullRequest.headSha ?? null,
+        stale: !analysis || lifecycleStatus !== "completed",
+        current: Boolean(analysis && lifecycleStatus === "completed"),
       });
 
       return {
         pullRequest,
-        status: normalizeLifecycleStatus(lifecycle.latestStatus),
+        status: normalizeLifecycleStatus(analysis ? "completed" : lifecycleStatus),
         findings: findings.length,
         summary: assessmentView.summary,
         decision: normalizeDecision(assessmentView.reviewDecision),
         categories: Array.from(new Set(findings.map(({ category }) => category))).slice(0, 3),
       };
-    }),
-  );
+    });
 
   return (
     <AppShell

@@ -46,4 +46,22 @@ export type SurfaceAnalysisResult = {
     linesToReview: number;
     estimatedReviewTimeSavedMinutes: number;
   };
+  attention?: {
+    counts: {
+      mustReview: number;
+      review: number;
+      skim: number;
+      ignore: number;
+    };
+    items: Array<{
+      filePath: string;
+      decision: "must_review" | "review" | "skim" | "ignore";
+      title: string;
+      explanation: string;
+      startLine: number | null;
+      endLine: number | null;
+      additions: number;
+      deletions: number;
+    }>;
+  };
 };

@@ -63,9 +63,23 @@ export async function getPullRequests(
     throw new Error("GitHub returned an invalid pull request search response");
   }
 
-  return response.items
+  const pullRequests = response.items
     .filter((item) => Boolean(item.pull_request))
-    .map(normalizePullRequest);
+    .map((item) => ({ item, pullRequest: normalizePullRequest(item) }));
+
+  const hydrated = await Promise.all(pullRequests.map(async ({ item, pullRequest }) => {
+    const detailsUrl = item.pull_request?.url;
+    if (!detailsUrl) return pullRequest;
+
+    try {
+      const details = await githubJson<GitHubPullRequestResponse>(integration, detailsUrl);
+      return details.head?.sha ? { ...pullRequest, headSha: details.head.sha } : pullRequest;
+    } catch {
+      return pullRequest;
+    }
+  }));
+
+  return hydrated;
 }
 
 function normalizePullRequestDetails(

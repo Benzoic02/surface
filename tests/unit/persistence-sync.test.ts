@@ -84,6 +84,17 @@ describe("persistence synchronization", () => {
     expect(fileQuery.upsert).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ pull_request_id: "pr-1", filename: "src/index.ts" })]), { onConflict: "pull_request_id, filename" });
   });
 
+  it("does not clear analysis identity fields during lightweight catalog sync", async () => {
+    const pullRequestQuery = query({ id: "pr-1" });
+    mockClient.from.mockReturnValueOnce(pullRequestQuery);
+
+    await syncPullRequest("user-a", pullRequest, "repo-1");
+
+    const [record] = pullRequestQuery.upsert.mock.calls[0] as [Record<string, unknown>];
+    expect(record).not.toHaveProperty("head_sha");
+    expect(record).not.toHaveProperty("base_sha");
+  });
+
   it("syncs repositories before associating catalog PRs", async () => {
     const repositoryQuery = query({ id: "repo-1", full_name: repository.fullName });
     const existingQuery = query(null);
