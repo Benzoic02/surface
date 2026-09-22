@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/layout/AppShell";
 import TimeAwareGreeting from "@/components/dashboard/TimeAwareGreeting";
+import DashboardRealtimeRefresh from "@/components/dashboard/DashboardRealtimeRefresh";
 import RepositoryCard from "@/components/ui/RepositoryCard";
 import type { AuthenticatedUser } from "@/lib/auth/get-current-user";
 import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
@@ -176,7 +177,7 @@ function AttentionPriorityColumn({
   title: string;
   count: number;
   accent: "critical" | "warning" | "muted";
-  items: Array<{ label: string; path: string; href: string; tone: "critical" | "warning" | "muted" }>;
+  items: Array<{ label: string; path: string; explanation: string; href: string; tone: "critical" | "warning" | "muted" }>;
 }) {
   const accentStyles = {
     critical: {
@@ -226,6 +227,7 @@ function AttentionPriorityColumn({
                   ) : null}
                 </div>
                 <p className="mt-1 truncate text-[0.75rem] text-content-muted">{item.path}</p>
+                <p className="mt-1 line-clamp-2 text-[0.75rem] text-content-secondary">{item.explanation}</p>
               </div>
             </Link>
           ))
@@ -266,9 +268,10 @@ export default function DashboardContent({
   const analyzedPullRequests = analyzedEntries.map(({ item }) => item);
   const savedHours = (dashboardMetrics.estimatedReviewTimeSavedMinutes / 60).toFixed(1);
 
-  const attentionItems = projectedAttentionItems.map(({ item, tone }) => ({
-    label: item.title.length > 36 ? `${item.title.slice(0, 33)}...` : item.title,
-    path: item.repositoryFullName,
+  const attentionItems = projectedAttentionItems.map(({ item, tone, filePath, title, explanation }) => ({
+    label: title.length > 48 ? `${title.slice(0, 45)}...` : title,
+    path: `${item.repositoryFullName} · ${filePath || "changed file"}`,
+    explanation,
     tone,
     item,
   }));
@@ -281,6 +284,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "critical").map((entry) => ({
         label: entry.label,
         path: entry.path,
+        explanation: entry.explanation,
         href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
@@ -292,6 +296,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "warning").map((entry) => ({
         label: entry.label,
         path: entry.path,
+        explanation: entry.explanation,
         href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
@@ -303,6 +308,7 @@ export default function DashboardContent({
       items: attentionItems.filter((item) => item.tone === "muted").slice(0, 8).map((entry) => ({
         label: entry.label,
         path: entry.path,
+        explanation: entry.explanation,
         href: buildReportHref(entry.item),
         tone: entry.tone,
       })),
@@ -321,6 +327,7 @@ export default function DashboardContent({
       repositories={availableRepositories}
       selectedRepository={selectedRepository}
     >
+      <DashboardRealtimeRefresh userId={user.id} />
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-[6px] py-[14px] sm:px-[14px] lg:px-[22px]">
         <div className="space-y-2">
           <h1 className="flex items-center gap-2 text-h2 font-semibold text-content-primary">

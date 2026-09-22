@@ -56,8 +56,7 @@ function pullRequestRecord(userId: string, repositoryId: string, pullRequest: Su
     merged_at: "merged" in pullRequest && details.merged ? pullRequest.updatedAt : null,
     closed_at: pullRequest.closedAt,
     draft: pullRequest.isDraft,
-    head_sha: "headSha" in pullRequest ? details.headSha : null,
-    base_sha: "baseSha" in pullRequest ? details.baseSha : null,
+    ...("headSha" in pullRequest ? { head_sha: details.headSha, base_sha: details.baseSha } : {}),
     metadata: "merged" in pullRequest ? {
       isDraft: pullRequest.isDraft,
       createdAt: pullRequest.createdAt,

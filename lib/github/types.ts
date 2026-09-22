@@ -33,6 +33,7 @@ export type SurfacePullRequest = {
   closedAt: string | null;
   url: string;
   labels: string[];
+  headSha?: string | null;
 };
 
 export type SurfacePullRequestDetails = SurfacePullRequest & {
