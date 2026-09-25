@@ -46,7 +46,7 @@ describe("repositories content intelligence view", () => {
               repositoryName: "surface",
               repositoryFullName: "acme/surface",
               author: "alex",
-              state: "open",
+              state: "closed",
               isDraft: false,
               createdAt: "2026-08-30T09:00:00Z",
               updatedAt: "2026-08-31T09:30:00Z",
@@ -67,6 +67,10 @@ describe("repositories content intelligence view", () => {
             status: "completed",
             context: { complete: true, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 },
             summary: "Payment webhook retry logic needs human review.",
+            attention: {
+              counts: { mustReview: 1, review: 1, skim: 1, ignore: 1 },
+              items: [],
+            },
             findings: [
               {
                 severity: "critical",
@@ -90,6 +94,8 @@ describe("repositories content intelligence view", () => {
     expect(markup).toContain("All");
     expect(markup).toContain("HIGH ATTENTION");
     expect(markup).toContain("Analyzed recently");
+    expect(markup).toContain("grid-template-columns:2fr 1fr 1fr");
+    expect(markup).toContain("Attention ratio: 2 low attention, 1 review, 1 must review");
     expect(markup).toContain("https://avatars.githubusercontent.com/u/101?v=4");
     expect(markup).toContain("https://avatars.githubusercontent.com/u/102?v=4");
   });

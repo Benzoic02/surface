@@ -202,6 +202,16 @@ export async function saveAnalysisResult({
             pullRequest: normalizedResult.pullRequest,
             metrics,
             attention: normalizedResult.attention ?? attentionFromAssessment(canonicalResult),
+            documentationFindings: findings
+              .filter((finding) => Boolean(finding.documentationType))
+              .map((finding) => ({
+                filePath: finding.filePath,
+                startLine: finding.startLine,
+                endLine: finding.endLine,
+                documentationType: finding.documentationType,
+                documentationSignals: finding.documentationSignals,
+                documentationEvidence: finding.documentationEvidence,
+              })),
           },
         },
       ])
@@ -306,6 +316,7 @@ export async function getLatestAnalysisForPullRequest({
     return null;
   }
 
+  const documentationFindings = Array.isArray(metadata.documentationFindings) ? metadata.documentationFindings : [];
   const findings = (findingsQuery.data ?? []).map((finding) => ({
     severity: finding.severity as "low" | "medium" | "high" | "critical",
     category: "correctness" as const,
@@ -317,6 +328,7 @@ export async function getLatestAnalysisForPullRequest({
     evidence: String(finding.code_context ?? ""),
     suggestedFix: typeof finding.recommendation === "string" && finding.recommendation.trim().length > 0 ? finding.recommendation : null,
     confidence: 1,
+    ...documentationMetadataForFinding(documentationFindings, finding.file_path, finding.start_line, finding.end_line),
   }));
 
   const repository = (metadata.repository as SurfaceAnalysisResult["repository"]) ?? {
@@ -358,6 +370,98 @@ export async function getLatestAnalysisForPullRequest({
   };
 }
 
+export async function getLatestAnalysesForRepositories({
+  userId,
+  repositoryFullNames,
+}: {
+  userId: string;
+  repositoryFullNames: string[];
+}): Promise<Record<string, SurfaceAnalysisResult>> {
+  const analyses: Record<string, SurfaceAnalysisResult> = {};
+  const requestedRepositories = Array.from(new Set(repositoryFullNames));
+  if (requestedRepositories.length === 0) return analyses;
+
+  const supabase = await createClient();
+  const repositoriesQuery = await supabase
+    .from("repositories")
+    .select("id, full_name")
+    .eq("user_id", userId)
+    .in("full_name", requestedRepositories);
+
+  if (repositoriesQuery.error || !repositoriesQuery.data?.length) return analyses;
+
+  const repositoryById = new Map(repositoriesQuery.data.map((repository) => [repository.id, repository.full_name]));
+  const repositoryIds = Array.from(repositoryById.keys());
+  const pullRequestsQuery = await supabase
+    .from("pull_requests")
+    .select("id, number, repository_id, head_sha")
+    .eq("user_id", userId)
+    .in("repository_id", repositoryIds);
+
+  if (pullRequestsQuery.error || !pullRequestsQuery.data?.length) return analyses;
+
+  const pullRequests = pullRequestsQuery.data as DashboardPullRequestRow[];
+  const pullRequestById = new Map(pullRequests.map((pullRequest) => [pullRequest.id, pullRequest]));
+  const analysisRunsQuery = await supabase
+    .from("analysis_runs")
+    .select("id, pull_request_id, provider, model, completed_at, created_at, context_complete, context_file_count, head_sha")
+    .eq("user_id", userId)
+    .eq("status", "completed")
+    .in("pull_request_id", pullRequests.map((pullRequest) => pullRequest.id))
+    .order("created_at", { ascending: false });
+
+  if (analysisRunsQuery.error || !analysisRunsQuery.data?.length) return analyses;
+
+  const latestRunByPullRequest = new Map<string, DashboardAnalysisRunRow>();
+  for (const run of analysisRunsQuery.data as DashboardAnalysisRunRow[]) {
+    if (!latestRunByPullRequest.has(run.pull_request_id)) {
+      latestRunByPullRequest.set(run.pull_request_id, run);
+    }
+  }
+
+  const runIds = Array.from(latestRunByPullRequest.values()).map((run) => run.id);
+  const resultsQuery = await supabase
+    .from("analysis_results")
+    .select("id, analysis_run_id, summary, metadata")
+    .in("analysis_run_id", runIds);
+
+  if (resultsQuery.error || !resultsQuery.data?.length) return analyses;
+
+  const results = resultsQuery.data as DashboardAnalysisResultRow[];
+  const resultByRunId = new Map(results.map((result) => [result.analysis_run_id, result]));
+  const findingsQuery = await supabase
+    .from("findings")
+    .select("analysis_result_id, severity, title, description, file_path, start_line, end_line, code_context, recommendation")
+    .in("analysis_result_id", results.map((result) => result.id));
+
+  if (findingsQuery.error) return analyses;
+
+  const findingsByResultId = new Map<string, DashboardFindingRow[]>();
+  for (const finding of (findingsQuery.data ?? []) as DashboardFindingRow[]) {
+    const findings = findingsByResultId.get(finding.analysis_result_id) ?? [];
+    findings.push(finding);
+    findingsByResultId.set(finding.analysis_result_id, findings);
+  }
+
+  for (const [pullRequestId, run] of latestRunByPullRequest) {
+    const pullRequest = pullRequestById.get(pullRequestId);
+    const repositoryFullName = pullRequest ? repositoryById.get(pullRequest.repository_id) : null;
+    const result = resultByRunId.get(run.id);
+    if (!pullRequest || !repositoryFullName || !result) continue;
+
+    analyses[`${repositoryFullName}#${pullRequest.number}`] = buildStoredAnalysisResult({
+      pullRequestId,
+      repositoryFullName,
+      pullRequestNumber: pullRequest.number,
+      run,
+      result,
+      findings: findingsByResultId.get(result.id) ?? [],
+    });
+  }
+
+  return analyses;
+}
+
 type DashboardPullRequestRow = {
   id: string;
   number: number;
@@ -396,6 +500,26 @@ type DashboardFindingRow = {
   recommendation: string | null;
 };
 
+function documentationMetadataForFinding(
+  entries: unknown[],
+  filePath: string | null,
+  startLine: number | null,
+  endLine: number | null,
+): Pick<SurfaceAnalysisFinding, "documentationType" | "documentationSignals" | "documentationEvidence"> {
+  const entry = entries.find((candidate) => {
+    if (!candidate || typeof candidate !== "object") return false;
+    const value = candidate as Record<string, unknown>;
+    return value.filePath === filePath && value.startLine === startLine && value.endLine === endLine;
+  });
+  if (!entry || typeof entry !== "object") return {};
+  const value = entry as Record<string, unknown>;
+  return {
+    documentationType: typeof value.documentationType === "string" ? value.documentationType as SurfaceAnalysisFinding["documentationType"] : undefined,
+    documentationSignals: Array.isArray(value.documentationSignals) ? value.documentationSignals.filter((signal): signal is string => typeof signal === "string") : undefined,
+    documentationEvidence: Array.isArray(value.documentationEvidence) ? value.documentationEvidence.filter((item): item is string => typeof item === "string") : undefined,
+  };
+}
+
 function buildStoredAnalysisResult({
   pullRequestId,
   repositoryFullName,
@@ -412,6 +536,7 @@ function buildStoredAnalysisResult({
   findings: DashboardFindingRow[];
 }): SurfaceAnalysisResult {
   const metadata = (result.metadata as Record<string, unknown> | null) ?? {};
+  const documentationFindings = Array.isArray(metadata.documentationFindings) ? metadata.documentationFindings : [];
   const findings = findingRows.map((finding) => ({
     severity: finding.severity as "low" | "medium" | "high" | "critical",
     category: "correctness" as const,
@@ -423,6 +548,7 @@ function buildStoredAnalysisResult({
     evidence: String(finding.code_context ?? ""),
     suggestedFix: typeof finding.recommendation === "string" && finding.recommendation.trim().length > 0 ? finding.recommendation : null,
     confidence: 1,
+    ...documentationMetadataForFinding(documentationFindings, finding.file_path, finding.start_line, finding.end_line),
   }));
   const repository = (metadata.repository as SurfaceAnalysisResult["repository"]) ?? {
     owner: repositoryFullName.split("/")[0] ?? "",

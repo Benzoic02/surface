@@ -1,4 +1,5 @@
 import type { SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
+import type { DocumentationDiffType } from "@/lib/analysis/documentation";
 
 export type SurfaceAnalysisSeverity = "low" | "medium" | "high" | "critical";
 export type SurfaceAnalysisCategory =
@@ -21,6 +22,9 @@ export type SurfaceAnalysisFinding = {
   evidence: string;
   suggestedFix: string | null;
   confidence: number;
+  documentationType?: DocumentationDiffType;
+  documentationSignals?: string[];
+  documentationEvidence?: string[];
 };
 
 export type SurfaceAnalysisResult = {

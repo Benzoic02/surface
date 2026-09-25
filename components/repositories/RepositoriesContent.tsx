@@ -85,9 +85,11 @@ function AttentionRatioBar({
   const yellow = attention.review;
   const red = attention.must_review;
   const total = teal + yellow + red;
-  const segments = total === 0
-    ? [{ value: 1, color: "bg-teal" }, { value: 1, color: "bg-warning" }, { value: 1, color: "bg-[#ff0066]" }]
-    : [{ value: teal, color: "bg-teal" }, { value: yellow, color: "bg-warning" }, { value: red, color: "bg-[#ff0066]" }];
+  const segments = [
+    { value: teal, color: "bg-teal" },
+    { value: yellow, color: "bg-warning" },
+    { value: red, color: "bg-[#ff0066]" },
+  ];
   const icons = [
     { src: "/tick-double-svgrepo-com.svg", color: "bg-teal" },
     { src: "/review-screen-svgrepo-com.svg", color: "bg-warning" },
@@ -96,16 +98,26 @@ function AttentionRatioBar({
 
   return (
     <div
-      className={`group/ratio relative flex h-3 w-full items-center gap-6 pr-6 ${className}`}
+      className={`group/ratio relative grid h-3 w-full grid-cols-3 items-center gap-6 pr-6 ${className}`}
+      style={{
+        gridTemplateColumns: total > 0
+          ? `${teal}fr ${yellow}fr ${red}fr`
+          : "repeat(3, minmax(0, 1fr))",
+      }}
       role="img"
-      aria-label={`Attention ratio: ${teal} low attention, ${yellow} review, ${red} must review`}
+      aria-label={total > 0
+        ? `Attention ratio: ${teal} low attention, ${yellow} review, ${red} must review`
+        : "Attention ratio: no analyzed pull requests"}
       tabIndex={0}
     >
       {segments.map((segment, index) => {
         const marker = icons[index];
 
         return (
-          <span key={segment.color} className={`relative h-0.5 rounded-full ${segment.color}`} style={{ flex: `${segment.value} 1 0%` }}>
+          <span
+            key={segment.color}
+            className={`relative h-0.5 rounded-full ${segment.color}`}
+          >
             <span
               aria-hidden="true"
               className={`absolute -right-[18px] top-1/2 z-10 h-3 w-3 -translate-y-1/2 ${marker.color}`}
@@ -150,6 +162,25 @@ function getSeverityBucket(finding: SurfaceAnalysisResult["findings"][number]) {
   return "skim";
 }
 
+function getAnalysisAttentionCounts(analysis: SurfaceAnalysisResult) {
+  if (analysis.attention) {
+    return {
+      must_review: analysis.attention.counts.mustReview,
+      review: analysis.attention.counts.review,
+      skim: analysis.attention.counts.skim,
+      ignore: analysis.attention.counts.ignore,
+    };
+  }
+
+  return analysis.findings.reduce(
+    (counts, finding) => {
+      counts[getSeverityBucket(finding)] += 1;
+      return counts;
+    },
+    { must_review: 0, review: 0, skim: 0, ignore: 0 },
+  );
+}
+
 function deriveRepoInsight(
   repository: AuthenticatedGitHubData["repositories"][number],
   pullRequests: AuthenticatedGitHubData["pullRequests"],
@@ -171,19 +202,24 @@ function deriveRepoInsight(
   let lastAnalyzed: string | null = null;
   const findingsByCategory = new Map<string, number>();
 
-  for (const pullRequest of openPullRequests) {
-    const analysis = analysisMap[`${pullRequest.repositoryFullName}#${pullRequest.number}`] ?? null;
+  for (const analysis of Object.entries(analysisMap)
+    .filter(([key, value]) => key.startsWith(`${repository.fullName}#`) && value)
+    .map(([, value]) => value as SurfaceAnalysisResult)) {
     if (!analysis) continue;
 
     if (!lastAnalyzed || new Date(analysis.analyzedAt).getTime() > new Date(lastAnalyzed).getTime()) {
       lastAnalyzed = analysis.analyzedAt;
     }
 
+    const counts = getAnalysisAttentionCounts(analysis);
+    for (const bucket of ["must_review", "review", "skim", "ignore"] as const) {
+      attention[bucket] += counts[bucket];
+    }
+    attention.hasSignal = attention.must_review + attention.review + attention.skim + attention.ignore > 0;
+
     for (const finding of analysis.findings) {
-      const bucket = getSeverityBucket(finding);
-      attention[bucket] += 1;
-      attention.hasSignal = true;
-      findingsByCategory.set(finding.category, (findingsByCategory.get(finding.category) ?? 0) + 1);
+      const category = finding.category;
+      findingsByCategory.set(category, (findingsByCategory.get(category) ?? 0) + 1);
     }
   }
 
@@ -203,9 +239,11 @@ function deriveRepoInsight(
     : repository.updatedAt;
 
   let analysisState: RepositoryInsight["analysisState"] = "No open PRs";
-  if (openPullRequests.length > 0) {
-    analysisState = lastAnalyzed ? "Analyzed recently" : "Awaiting analysis";
-    if (attention.hasSignal && !lastAnalyzed) {
+  if (lastAnalyzed) {
+    analysisState = "Analyzed recently";
+  } else if (openPullRequests.length > 0) {
+    analysisState = "Awaiting analysis";
+    if (attention.hasSignal) {
       analysisState = "Needs context";
     }
   }
@@ -233,12 +271,14 @@ export default function RepositoriesContent({
   user,
   data,
   analysisMap,
+  repositoryAnalysisMap = analysisMap,
   availableRepositories = data.repositories,
   selectedContextRepository = null,
 }: {
   user: RepositoryUser;
   data: AuthenticatedGitHubData;
   analysisMap: Record<string, SurfaceAnalysisResult | null>;
+  repositoryAnalysisMap?: Record<string, SurfaceAnalysisResult | null>;
   availableRepositories?: AuthenticatedGitHubData["repositories"];
   selectedContextRepository?: AuthenticatedGitHubData["repositories"][number] | null;
 }) {
@@ -249,8 +289,8 @@ export default function RepositoriesContent({
   const [selectedRepository, setSelectedRepository] = useState<AuthenticatedGitHubData["repositories"][number] | null>(null);
 
   const repositoryInsights = useMemo(
-    () => data.repositories.map((repository) => deriveRepoInsight(repository, data.pullRequests, analysisMap)),
-    [analysisMap, data.pullRequests, data.repositories],
+    () => data.repositories.map((repository) => deriveRepoInsight(repository, data.pullRequests, repositoryAnalysisMap)),
+    [data.pullRequests, data.repositories, repositoryAnalysisMap],
   );
 
   const filteredRepositories = useMemo(() => {
@@ -428,7 +468,7 @@ export default function RepositoriesContent({
                     onClick={() => setSelectedRepository(repository)}
                     className={`group w-full text-left transition-all duration-150 hover:border-teal/30 hover:bg-bg-secondary/40 ${
                       isListView
-                        ? `grid grid-cols-1 gap-3 rounded-[4px] border border-border bg-bg-elevated px-4 py-3.5 md:grid-cols-[minmax(220px,1.25fr)_auto_minmax(180px,0.9fr)_auto] md:items-center md:gap-4 ${isSelected ? "border-teal/40 bg-bg-secondary" : ""}`
+                        ? `grid min-w-0 grid-cols-1 gap-3 rounded-[4px] border border-border bg-bg-elevated px-4 py-3.5 md:grid-cols-[minmax(0,1.35fr)_minmax(112px,0.55fr)_minmax(0,220px)_minmax(0,0.9fr)] md:items-center md:gap-4 ${isSelected ? "border-teal/40 bg-bg-secondary" : ""}`
                         : `flex aspect-square flex-col rounded-[4px] border p-5 ${isSelected ? "border-teal/40 bg-bg-secondary" : "border-border bg-bg-elevated"}`
                     }`}
                     aria-label={`Open repository details for ${repository.fullName}`}
@@ -452,15 +492,15 @@ export default function RepositoriesContent({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 text-small text-content-primary md:min-w-[126px]">
+                        <div className="flex min-w-0 items-center justify-between gap-2 text-small text-content-primary">
+                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-teal" />{attention.skim + attention.ignore}</span>
+                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-warning" />{attention.review}</span>
                           <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-[#ff0066]" />{attention.must_review}</span>
-                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-orange-400" />{attention.review}</span>
-                          <span className="inline-flex items-center gap-1.5"><span className="inline-flex h-2 w-2 rounded-full bg-amber-300" />{attention.skim}</span>
                         </div>
 
-                        <AttentionRatioBar attention={attention} className="w-full max-w-[260px] md:w-[220px]" />
+                        <AttentionRatioBar attention={attention} className="w-full max-w-none" />
 
-                        <div className="flex items-center justify-between gap-3 text-small md:min-w-[110px] md:justify-end md:text-right">
+                        <div className="flex min-w-0 items-center justify-between gap-3 text-small md:justify-end md:text-right">
                           <div><span className="text-content-primary">{openPullRequests.length} PRs</span>
                           <div className="text-content-muted">{analysisState}</div>
                           </div>
