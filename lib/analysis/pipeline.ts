@@ -123,6 +123,9 @@ function canonicalAssessmentToLegacyFindings(assessment: SurfaceAttentionAssessm
         evidence: decision.conciseReason,
         suggestedFix: null,
         confidence: Number(decision.confidence.toFixed(2)),
+        documentationType: "documentationType" in decision ? decision.documentationType as SurfaceAnalysisFinding["documentationType"] : undefined,
+        documentationSignals: "documentationSignals" in decision ? decision.documentationSignals : undefined,
+        documentationEvidence: "documentationEvidence" in decision ? decision.documentationEvidence : undefined,
       } satisfies SurfaceAnalysisFinding;
     });
 }

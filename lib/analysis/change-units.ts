@@ -1,4 +1,9 @@
 import type { SurfaceAnalysisFile, SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
+import {
+  classifyDocumentationChange,
+  type DocumentationDiffType,
+  type DocumentationDecision,
+} from "@/lib/analysis/documentation";
 
 export type ChangeSignal =
   | "security_sensitive"
@@ -37,6 +42,12 @@ export type ChangeUnit = {
   reviewPriority: ReviewPriority;
   score: number;
   reasons: string[];
+  documentationType?: DocumentationDiffType;
+  documentationDefaultDecision?: DocumentationDecision;
+  documentationSignals?: string[];
+  documentationEvidence?: string[];
+  documentationRelatedFiles?: string[];
+  documentationHasContradiction?: boolean;
 };
 
 export type RepositoryContext = {
@@ -332,7 +343,15 @@ export function parsePatchIntoChangeUnits(file: SurfaceAnalysisFile): ChangeUnit
 }
 
 export function classifyChangeUnit(unit: ChangeUnit): ChangeUnit {
-  if (unit.signals.includes("documentation_only") || unit.signals.includes("formatting_only")) {
+  if (unit.documentationType && unit.documentationType !== "docs_mixed_or_ambiguous") {
+    return {
+      ...unit,
+      reviewPriority: unit.documentationDefaultDecision ?? "ignore",
+      score: unit.documentationDefaultDecision === "review" ? 45 : unit.documentationDefaultDecision === "skim" ? 20 : 0,
+    };
+  }
+
+  if (!unit.documentationType && (unit.signals.includes("documentation_only") || unit.signals.includes("formatting_only"))) {
     return { ...unit, reviewPriority: "ignore", score: Math.min(unit.score, 12) };
   }
 
@@ -345,6 +364,9 @@ export function classifyChangeUnit(unit: ChangeUnit): ChangeUnit {
 
 export function scoreChangeUnit(unit: ChangeUnit): ChangeUnit {
   const next = classifyChangeUnit(unit);
+  if (next.documentationType && next.documentationType !== "docs_mixed_or_ambiguous") {
+    return next;
+  }
   const sensitiveBoost = HIGH_SENSITIVITY_PATHS.some((path) => normalizedPath(next.filePath).includes(path)) ? 18 : MEDIUM_SENSITIVITY_PATHS.some((path) => normalizedPath(next.filePath).includes(path)) ? 8 : 0;
   const smallSensitiveBoost = next.additions + next.deletions <= 5 && (next.signals.includes("auth_sensitive") || next.signals.includes("data_access") || next.signals.includes("api_contract") || next.signals.includes("infrastructure_change")) ? 20 : 0;
   const score = Math.max(0, Math.min(100, next.score + sensitiveBoost + smallSensitiveBoost));
@@ -352,13 +374,38 @@ export function scoreChangeUnit(unit: ChangeUnit): ChangeUnit {
 }
 
 export function buildChangeUnits(context: SurfacePullRequestAnalysisInput): ChangeUnit[] {
-  return context.changedFiles
+  const units = context.changedFiles
     .flatMap((file: SurfaceAnalysisFile) => parsePatchIntoChangeUnits({
       ...file,
       patchOmitted: file.patch === null,
       patchTruncated: Boolean(file.patch && file.patch.length > 0 && file.patch.length < file.patch.length),
-    }))
-    .map((unit: ChangeUnit) => scoreChangeUnit(classifyChangeUnit(unit)));
+    }));
+
+  return units
+    .map((unit) => {
+      const classification = classifyDocumentationChange({
+        path: unit.filePath,
+        patch: unit.patch,
+        additions: unit.additions,
+        deletions: unit.deletions,
+      }, context.changedFiles);
+
+      if (!classification) return unit;
+
+      return {
+        ...unit,
+        signals: Array.from(new Set([...unit.signals, "documentation_only"])),
+        categories: Array.from(new Set([...unit.categories, "documentation", classification.type])),
+        reasons: Array.from(new Set([...unit.reasons, ...classification.evidence])),
+        documentationType: classification.type,
+        documentationDefaultDecision: classification.defaultDecision,
+        documentationSignals: classification.signals,
+        documentationEvidence: classification.evidence,
+        documentationRelatedFiles: classification.relatedImplementationFiles,
+        documentationHasContradiction: classification.hasContradiction,
+      } satisfies ChangeUnit;
+    })
+    .map((unit) => scoreChangeUnit(classifyChangeUnit(unit)));
 }
 
 export function buildChangeUnitCompression(units: ChangeUnit[]) {

@@ -230,11 +230,12 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
   });
 
   const changeUnits = buildChangeUnits(context).map((unit) => {
+    const isDocumentation = Boolean(unit.documentationType && unit.documentationType !== "docs_mixed_or_ambiguous");
     const pathSensitivity = scorePathSensitivity(unit.filePath, repoContext);
     const radius = assessBlastRadius(unit.filePath, repoContext);
-    const interactionCount = interactionGraph.edges.filter((edge) => edge.from === unit.id || edge.to === unit.id).length;
+    const interactionCount = isDocumentation ? 0 : interactionGraph.edges.filter((edge) => edge.from === unit.id || edge.to === unit.id).length;
     const repoSignals: AttentionSignal[] = [
-      { type: "repository_path_sensitivity", points: Math.round(radius.score / 9), explanation: `Repository sensitivity for ${pathSensitivity.classification} raises review attention.` },
+      { type: "repository_path_sensitivity", points: isDocumentation ? 0 : Math.round(radius.score / 9), explanation: isDocumentation ? "Documentation classification prevents path sensitivity from acting as a standalone promotion signal." : `Repository sensitivity for ${pathSensitivity.classification} raises review attention.` },
       { type: "interaction_risk", points: interactionCount * 6, explanation: interactionCount > 0 ? "Related change units detected in the same repository surface." : "No related repository interaction was detected for this unit." },
     ];
     const structuredSignals = dedupeSignals([
@@ -242,8 +243,18 @@ export function buildSurfaceAttentionResult(context: SurfacePullRequestAnalysisI
       ...unit.signals.map((signal) => ({ type: signal, points: 5, explanation: `Change-unit signal: ${signal}` })),
       ...repoSignals,
     ]);
-    const score = Math.min(100, Math.max(0, unit.score + Math.round(radius.score / 12) + interactionCount * 6));
-    const attentionLevel = normalizePriority(score);
+    const score = isDocumentation
+      ? unit.score
+      : Math.min(100, Math.max(0, unit.score + Math.round(radius.score / 12) + interactionCount * 6));
+    const attentionLevel = isDocumentation
+      ? unit.documentationDefaultDecision === "must_review"
+        ? "critical"
+        : unit.documentationDefaultDecision === "review"
+          ? "high"
+          : unit.documentationDefaultDecision === "skim"
+            ? "medium"
+            : "low"
+      : normalizePriority(score);
 
     return {
       ...unit,

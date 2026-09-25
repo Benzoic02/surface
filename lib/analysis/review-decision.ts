@@ -1,4 +1,9 @@
 import type { SurfaceAttentionAssessment } from "@/lib/analysis/attention-engine";
+import {
+  documentationHumanQuestion,
+  documentationTitle,
+  selectDocumentationDescription,
+} from "@/lib/analysis/documentation";
 
 export type ReviewDecisionLevel = "must_review" | "review" | "skim" | "ignore";
 export type ReviewValidationState = "passed" | "failed" | "unknown";
@@ -19,6 +24,9 @@ export type ReviewDecision = {
   uncertainty: string[];
   evidenceIds: string[];
   validationState: ReviewValidationState;
+  documentationType?: string;
+  documentationSignals?: string[];
+  documentationEvidence?: string[];
 };
 
 export type PullRequestReviewDecision = {
@@ -65,12 +73,22 @@ function scoreUnitDecision(unit: NonNullable<SurfaceAttentionAssessment["changeU
   const patchText = normalizeValue(unit.patch ?? "");
   const fileRisk = [unit.filePath, ...unit.reasons, ...unit.rawSignals, ...unit.categories, unit.changeType].join(" ").toLowerCase();
   const pathSignals = codePathSignals(lowerPath);
-  const isDocOnly = /(^|\/)(readme|docs?|guides?|examples?)(\/|$)|\.md$|\.mdx$|\.css$|\.scss$|\.sass$|\.less$|\.snap$|generated|dist\//i.test(unit.filePath) || unit.categories.includes("documentation") || unit.categories.includes("formatting") || unit.reviewPriority === "ignore";
+  const documentation = unit.documentationType && unit.documentationType !== "docs_mixed_or_ambiguous"
+    ? {
+        type: unit.documentationType,
+        signals: unit.documentationSignals ?? [],
+        evidence: unit.documentationEvidence ?? [],
+        relatedFiles: unit.documentationRelatedFiles ?? [],
+        hasContradiction: Boolean(unit.documentationHasContradiction),
+        defaultDecision: unit.documentationDefaultDecision ?? "ignore",
+      }
+    : null;
+  const isDocOnly = Boolean(documentation) || (!unit.documentationType && (/((^|\/)readme|docs?|guides?|examples?)(\/|$)|\.md$|\.mdx$|\.css$|\.scss$|\.sass$|\.less$|\.snap$|generated|dist\//i.test(unit.filePath) || unit.categories.includes("documentation") || unit.categories.includes("formatting")));
   const isBinary = unit.changeType === "binary" || /\.(png|jpg|jpeg|gif|webp|svg|pdf|zip|tar|gz|bin|dll|so|dylib|ico)$/i.test(unit.filePath) || unit.patch === "" && unit.additions === 0 && unit.deletions === 0;
   const hasMissingPatch = !unit.patch || unit.patch.trim().length === 0 || assessment.context.complete === false || /missing_patch|patch_unavailable|incomplete_context/.test(assessment.evidence.uncertainty.join(" "));
-  const hasBehavioralChange = /if\s*\(|throw\b|catch\b|retry\b|await\b|fetch\(|dispatch\(|state|authorized|session|permission|serialize|deserialize|validate|middleware|return\s+[A-Za-z0-9_$.[\]]+;/i.test(patchText) || /behavior|state_transition|api_contract|data_access|error_handling/.test(fileRisk);
-  const isAuthOrSecurity = /auth|session|token|secret|security|permission|authorization|jwt|oauth|admin|role|rbac|acl|middleware|policy/.test(fileRisk) || pathSignals.authSensitive || pathSignals.securitySensitive;
-  const isDependencyRisk = /shared|core|lib|common|package|dependency|serialize|serializer|schema|api|route|service/.test(fileRisk) || pathSignals.dependencyRisk || unit.categories.includes("dependency") || unit.categories.includes("api");
+  const hasBehavioralChange = !documentation && (/if\s*\(|throw\b|catch\b|retry\b|await\b|fetch\(|dispatch\(|state|authorized|session|permission|serialize|deserialize|validate|middleware|return\s+[A-Za-z0-9_$.[\]]+;/i.test(patchText) || /behavior|state_transition|api_contract|data_access|error_handling/.test(fileRisk));
+  const isAuthOrSecurity = !documentation && (/auth|session|token|secret|security|permission|authorization|jwt|oauth|admin|role|rbac|acl|middleware|policy/.test(fileRisk) || pathSignals.authSensitive || pathSignals.securitySensitive);
+  const isDependencyRisk = !documentation && (/shared|core|lib|common|package|dependency|serialize|serializer|schema|api|route|service/.test(fileRisk) || pathSignals.dependencyRisk || unit.categories.includes("dependency") || unit.categories.includes("api"));
   const isValidationFailed = assessment.validationEvidence.build.status === "failed" || assessment.validationEvidence.test.status === "failed" || assessment.validationEvidence.lint.status === "failed" || assessment.evidence.validationState.status === "failed" || VALIDATION_FAILURES.some((value) => assessment.evidence.validationState.details?.toLowerCase().includes(value));
   const interactionBoost = assessment.interactionSignals.filter((edge) => edge.from === unit.id || edge.to === unit.id).length > 0 ? 12 : 0;
   const evidenceItems = evidence.evidence.filter((item) => {
@@ -100,6 +118,46 @@ function scoreUnitDecision(unit: NonNullable<SurfaceAttentionAssessment["changeU
   ]));
   const evidenceIds = unifyEvidenceIds(evidenceItems.map((item) => item.id));
   const validationState: ReviewValidationState = isValidationFailed ? "failed" : assessment.evidence.validationState.status === "passed" ? "passed" : "unknown";
+
+  if (documentation) {
+    const decision = documentation.hasContradiction ? "review" : hasMissingPatch ? "skim" : documentation.defaultDecision;
+    const score = decision === "review" ? 52 : decision === "skim" ? 24 : 4;
+    const conciseReason = selectDocumentationDescription(
+      {
+        type: documentation.type as Parameters<typeof selectDocumentationDescription>[0]["type"],
+        signals: documentation.signals,
+        relatedImplementationFiles: documentation.relatedFiles,
+      },
+      { filePath: unit.filePath, additions: unit.additions, deletions: unit.deletions },
+    );
+    const documentationRiskFactors = Array.from(new Set([
+      documentation.type,
+      ...documentation.signals,
+      ...(documentation.relatedFiles.length > 0 ? ["related_implementation_change"] : []),
+      ...(documentation.hasContradiction ? ["cross_file_contract_risk"] : []),
+    ]));
+
+    return {
+      decision,
+      score,
+      confidence: Number(Math.max(0.3, Math.min(0.96, evidence.confidence * 0.5 + (unit.confidence ?? 0.8) * 0.5 + (hasMissingPatch ? -0.12 : 0.08))).toFixed(2)),
+      changeUnitId: unit.id,
+      filePath: unit.filePath,
+      lineStart: unit.startLine ?? 1,
+      lineEnd: unit.endLine ?? unit.startLine ?? 1,
+      title: documentationTitle(documentation.type as Parameters<typeof documentationTitle>[0]),
+      conciseReason,
+      humanQuestion: documentationHumanQuestion(documentation.type as Parameters<typeof documentationHumanQuestion>[0]),
+      riskFactors: Array.from(new Set([...riskFactors, ...documentationRiskFactors])),
+      mitigatingFactors,
+      uncertainty,
+      evidenceIds,
+      validationState,
+      documentationType: documentation.type,
+      documentationSignals: documentation.signals,
+      documentationEvidence: documentation.evidence,
+    } satisfies ReviewDecision;
+  }
 
   let score = Math.max(0, Math.min(100, unit.score + interactionBoost));
   if (isAuthOrSecurity) score += 20;
@@ -184,6 +242,11 @@ function scoreUnitDecision(unit: NonNullable<SurfaceAttentionAssessment["changeU
     uncertainty,
     evidenceIds,
     validationState,
+    ...(unit.documentationType === "docs_mixed_or_ambiguous" ? {
+      documentationType: unit.documentationType,
+      documentationSignals: unit.documentationSignals,
+      documentationEvidence: unit.documentationEvidence,
+    } : {}),
   } satisfies ReviewDecision;
 }
 
@@ -240,7 +303,7 @@ function buildConciseReason(args: {
     return "Patch details are incomplete; the exact behavior cannot be fully validated from the supplied diff.";
   }
   if (args.isDocOnly) {
-    return "The change is documentation-only and has no meaningful runtime impact.";
+    return "The changed documentation lines do not contain a detected executable or configuration behavior change.";
   }
   if (args.hasBehavioralChange) {
     return "The patch changes executable control flow and therefore alters runtime behavior in a visible path.";

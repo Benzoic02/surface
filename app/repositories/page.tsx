@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import RepositoriesContent from "@/components/repositories/RepositoriesContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
-import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
+import { getLatestAnalysesForRepositories, getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
 
@@ -19,35 +19,39 @@ export default async function RepositoriesPage({
   const result = await getAuthenticatedGitHubData();
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
-  const context = await resolveRepositoryContext(
-    result.ok ? result.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } },
-    requestedRepositoryValue,
-  );
-  const pageData = result.ok ? result.data : { repositories: [], pullRequests: [], github: { available: false, reason: null } };
+  const context = await resolveRepositoryContext(result.data, requestedRepositoryValue);
+  const pageData = result.data;
   const pullRequests = pageData.pullRequests;
 
-  const analysisMap = Object.fromEntries(
-    await Promise.all(
-      pullRequests.map(async (pullRequest) => {
-        const analysis = await getLatestAnalysisForPullRequest({
-          userId: user.id,
-          repositoryFullName: pullRequest.repositoryFullName,
-          pullRequestNumber: pullRequest.number,
-        });
+  const [analysisMap, repositoryAnalysisMap] = await Promise.all([
+    Object.fromEntries(
+      await Promise.all(
+        pullRequests.map(async (pullRequest) => {
+          const analysis = await getLatestAnalysisForPullRequest({
+            userId: user.id,
+            repositoryFullName: pullRequest.repositoryFullName,
+            pullRequestNumber: pullRequest.number,
+          });
 
-        return [
-          `${pullRequest.repositoryFullName}#${pullRequest.number}`,
-          analysis,
-        ] as const;
-      }),
+          return [
+            `${pullRequest.repositoryFullName}#${pullRequest.number}`,
+            analysis,
+          ] as const;
+        }),
+      ),
     ),
-  );
+    getLatestAnalysesForRepositories({
+      userId: user.id,
+      repositoryFullNames: pageData.repositories.map((repository) => repository.fullName),
+    }),
+  ]);
 
   return (
     <RepositoriesContent
       data={pageData}
       analysisMap={analysisMap}
-      availableRepositories={result.ok ? result.data.repositories : []}
+      repositoryAnalysisMap={repositoryAnalysisMap}
+      availableRepositories={result.data.repositories}
       selectedContextRepository={context.selectedRepository}
       user={{
         displayName: user.displayName,

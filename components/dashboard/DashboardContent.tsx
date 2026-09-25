@@ -237,6 +237,27 @@ function AttentionPriorityColumn({
   );
 }
 
+function GitHubEmptyState({ reason }: { reason: AuthenticatedGitHubData["github"]["reason"] }) {
+  const needsConnection = reason === null || reason === "no_token";
+
+  return (
+    <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+      <p className="text-small text-content-secondary">
+        {needsConnection ? "Connect GitHub to load your repositories and pull requests." : "GitHub data could not be loaded right now."}
+      </p>
+      {needsConnection ? (
+        <Link href="/api/github/install" className="inline-flex items-center rounded-[4px] bg-teal px-3 py-2 text-small font-semibold text-black transition-colors hover:bg-teal/90">
+          Connect GitHub
+        </Link>
+      ) : (
+        <Link href="/dashboard" className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small font-medium text-content-primary transition-colors hover:bg-bg-hover">
+          Try again
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export default function DashboardContent({
   user,
   data,
@@ -381,7 +402,7 @@ export default function DashboardContent({
                   <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#42F5C8]/20 bg-[#42F5C8]/10 px-2 py-1 text-[0.68rem] text-[#42F5C8]">
                     <span className="h-2 w-2 rounded-full bg-[#42F5C8]" />
                     {latestAnalyzed.analysis
-                      ? new Date(latestAnalyzed.analysis.analyzedAt).toLocaleString()
+                      ? new Date(latestAnalyzed.analysis.analyzedAt).toLocaleString("en-US", { timeZone: "UTC" })
                       : latestAnalyzed.lifecycleStatus === "failed"
                         ? "Analysis failed"
                         : "Analyzing"}
@@ -424,17 +445,11 @@ export default function DashboardContent({
               </div>
             </>
           ) : (
-            <div className="px-5 py-12 text-center text-small text-content-muted">
-              {data.github.reason === "github_error"
-                ? "GitHub data could not be loaded."
-                : "No pull requests have been analyzed by Surface yet."}
-            </div>
+            <GitHubEmptyState reason={data.github.reason} />
           )}
 
           {data.pullRequests.length === 0 ? (
-            <div className="px-5 py-12 text-center text-small text-content-muted">
-              {data.github.reason === "github_error" ? "GitHub data could not be loaded." : "No pull requests found."}
-            </div>
+            data.github.available ? <div className="px-5 py-12 text-center text-small text-content-muted">No pull requests found.</div> : null
           ) : (
             <div className="grid gap-0 border-b border-[#2B2B2B] md:grid-cols-3">
               {attentionColumns.map((column) => (
