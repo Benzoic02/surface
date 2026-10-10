@@ -31,7 +31,8 @@ Statuses in this document describe code requirements, not the current production
 
 ## Derived routes and deployment assumptions
 
-- OAuth callback: `/auth/callback`; its origin uses `NEXT_PUBLIC_APP_URL` when configured, then the incoming request, with the production domain as the final fallback.
+- OAuth callback: `/auth/callback`; its origin uses `NEXT_PUBLIC_APP_URL` when configured, then the incoming request, with the production domain as the final fallback. A valid Supabase user session completes sign-in and continues to GitHub App installation; the GitHub provider token is optional because GitHub App installation credentials are the primary repository-access path.
+- The `/` route redirects directly to `/login` rather than performing remote Supabase user and profile lookups. The login page restores an existing browser session and then routes signed-in users to `/dashboard`.
 - GitHub App installation callback: `/api/github/setup`.
 - GitHub webhook: `/api/github/webhook`.
 - Worker: `/api/dev/analysis-worker`, authenticated with a bearer token.

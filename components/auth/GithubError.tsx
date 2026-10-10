@@ -1,11 +1,12 @@
 import { AlertTriangle } from "lucide-react";
 
 interface GitHubErrorProps {
+  message?: string | null;
   onRetry: () => void;
   onBack: () => void;
 }
 
-export function GitHubError({ onRetry, onBack }: GitHubErrorProps) {
+export function GitHubError({ message, onRetry, onBack }: GitHubErrorProps) {
   return (
     <section className="mx-auto w-full max-w-sm rounded-[4px] border border-danger/20 bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex max-w-[18rem] flex-col items-center text-center">
@@ -17,7 +18,7 @@ export function GitHubError({ onRetry, onBack }: GitHubErrorProps) {
           GitHub connection failed.
         </h1>
         <p className="mt-4 text-body text-content-secondary">
-          We couldn&apos;t complete the connection. Please try again.
+          {message ?? "We couldn't complete the connection. Please try again."}
         </p>
 
         <div className="mt-5 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">

@@ -1,9 +1,8 @@
 interface GitHubConnectingProps {
-  onNext: () => void;
   onCancel: () => void;
 }
 
-export function GitHubConnecting({ onNext, onCancel }: GitHubConnectingProps) {
+export function GitHubConnecting({ onCancel }: GitHubConnectingProps) {
   return (
     <section className="mx-auto w-full max-w-2xl rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex w-full flex-col items-center text-center">
@@ -59,21 +58,14 @@ export function GitHubConnecting({ onNext, onCancel }: GitHubConnectingProps) {
               <animate begin="spinner_Aguh.end" attributeName="cx" calcMode="spline" dur="0.5s" keySplines=".36,.6,.31,1" values="12;20" fill="freeze" />
             </circle>
           </svg>
-          <span className="text-sm text-content-muted">Preparing the GitHub App installation flow...</span>
+          <span className="text-sm text-content-muted">Preparing your GitHub sign-in...</span>
         </div>
 
-        <div className="mt-5 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
-          <button
-            type="button"
-            onClick={onNext}
-            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-[4px] bg-teal px-3 py-2.5 text-sm font-semibold text-black transition duration-150 hover:bg-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary sm:w-auto"
-          >
-            Continue to GitHub
-          </button>
+        <div className="mt-5 flex w-full justify-center">
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-[4px] border border-border bg-bg-primary px-3 py-2.5 text-sm font-semibold text-content-primary transition duration-150 hover:border-teal/40 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary sm:w-auto"
+            className="inline-flex items-center justify-center whitespace-nowrap rounded-[4px] border border-border bg-bg-primary px-3 py-2.5 text-sm font-semibold text-content-primary transition duration-150 hover:border-teal/40 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary"
           >
             Back to login
           </button>
