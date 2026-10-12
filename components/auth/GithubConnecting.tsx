@@ -1,3 +1,5 @@
+import { GitRepositoryIcon } from "./GitRepositoryIcon";
+
 interface GitHubConnectingProps {
   onCancel: () => void;
 }
@@ -7,10 +9,10 @@ export function GitHubConnecting({ onCancel }: GitHubConnectingProps) {
     <section className="mx-auto w-full max-w-2xl rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex w-full flex-col items-center text-center">
         <div className="flex h-12 w-12 items-center justify-center">
-          <img src="/repo-git-svgrepo-com.svg?v=teal" alt="" className="h-8 w-8" aria-hidden="true" />
+          <GitRepositoryIcon />
         </div>
 
-        <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
           Connect GitHub
         </h1>
         <p className="mt-3 text-sm text-content-secondary">

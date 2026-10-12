@@ -1,3 +1,5 @@
+import { GitRepositoryIcon } from "./GitRepositoryIcon";
+
 interface GitHubConnectProps {
   onConnect: () => void;
   onContinueWithout: () => void;
@@ -8,10 +10,10 @@ export function GitHubConnect({ onConnect, onContinueWithout }: GitHubConnectPro
     <section className="mx-auto w-full max-w-sm rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="flex flex-col items-center text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-[4px] border border-border bg-bg-primary text-teal">
-          <img src="/repo-git-svgrepo-com.svg" alt="" aria-hidden="true" className="h-8 w-8" />
+          <GitRepositoryIcon />
         </div>
 
-        <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
           Connect GitHub.
         </h1>
         <p className="mt-3 max-w-sm text-sm text-content-secondary">

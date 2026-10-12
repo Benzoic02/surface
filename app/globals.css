@@ -4,8 +4,6 @@
 
 html {
   color-scheme: dark;
-  /* Inherited: nearest-neighbour scaling for img, video, canvas, backgrounds */
-  image-rendering: pixelated;
 }
 
 body {

@@ -26,6 +26,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
   const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const loginInFlight = useRef(false);
 
   useEffect(() => {
@@ -34,6 +35,11 @@ export default function LoginPage() {
     const redirectIfSignedIn = async () => {
       try {
         const searchParams = new URLSearchParams(window.location.search);
+        const requiresGitHubReauth = searchParams.get("reason") === "github_reauth";
+        if (requiresGitHubReauth) {
+          setLoginNotice("Your GitHub session needs to be refreshed. Sign in again to continue.");
+        }
+
         if (searchParams.has("error")) {
           setAuthErrorMessage("GitHub sign-in could not be completed. Please try again.");
           setAuthState(STATES.error);
@@ -56,7 +62,7 @@ export default function LoginPage() {
         if (session) {
           if (searchParams.get("connect") === "github") {
             setAuthState(STATES.connect);
-          } else {
+          } else if (!requiresGitHubReauth) {
             router.replace("/dashboard");
           }
         }
@@ -162,9 +168,9 @@ export default function LoginPage() {
           />
         );
       default:
-        return <LoginScreen onContinue={handleGitHubLogin} />;
+        return <LoginScreen onContinue={handleGitHubLogin} notice={loginNotice} />;
     }
-  }, [authErrorMessage, authState, handleGitHubAppInstall, handleGitHubLogin, router]);
+  }, [authErrorMessage, authState, handleGitHubAppInstall, handleGitHubLogin, loginNotice, router]);
 
   return (
     <main className="login-grid-background grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">
