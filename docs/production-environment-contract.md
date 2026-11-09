@@ -33,7 +33,7 @@ Statuses in this document describe code requirements, not the current production
 
 - OAuth callback: `/auth/callback`; its origin uses `NEXT_PUBLIC_APP_URL` when configured, then the incoming request, with the production domain as the final fallback. A valid Supabase user session completes sign-in and continues to GitHub App installation; the GitHub provider token is optional because GitHub App installation credentials are the primary repository-access path.
 - The `/` route redirects directly to `/login` rather than performing remote Supabase user and profile lookups. The login page restores an existing browser session and then routes signed-in users to `/dashboard`.
-- GitHub App installation callback: `/api/github/setup`.
+- GitHub App setup callback: `/api/github/setup`. Configure the canonical HTTPS URL as the GitHub App's Setup URL and enable redirect on update; updates for an installation already owned by the signed-in Surface user synchronize access, verify and activate selected repositories within plan limits, and return to `/dashboard`. Failed verification or plan-limit conflicts return to repository onboarding; first-time installs continue through repository verification.
 - GitHub webhook: `/api/github/webhook`.
 - Worker: `/api/dev/analysis-worker`, authenticated with a bearer token.
 - The repository declares a Vercel cron for the worker in `vercel.json`; that declaration does not prove a Hostinger scheduler exists or supplies the bearer token.

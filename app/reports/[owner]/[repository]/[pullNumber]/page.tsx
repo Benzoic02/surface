@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import { ReportContent } from "@/components/reports/ReportContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { requireRepositoryOnboarding } from "@/lib/auth/require-repository-onboarding";
 import { loadReportPageData } from "@/lib/reports/data";
 
 export default async function ReportRoutePage({
@@ -15,6 +16,7 @@ export default async function ReportRoutePage({
     redirect("/login");
   }
 
+  await requireRepositoryOnboarding(user.id);
   const { owner, repository, pullNumber } = await params;
   const result = await loadReportPageData({ owner, repository, pullNumber });
 

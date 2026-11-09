@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import RepositoriesContent from "@/components/repositories/RepositoriesContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { requireRepositoryOnboarding } from "@/lib/auth/require-repository-onboarding";
 import { getLatestAnalysesForRepositories, getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { resolveRepositoryContext } from "@/lib/repositories/context";
@@ -16,6 +17,7 @@ export default async function RepositoriesPage({
     redirect("/login");
   }
 
+  await requireRepositoryOnboarding(user.id);
   const result = await getAuthenticatedGitHubData();
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;

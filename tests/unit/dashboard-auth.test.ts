@@ -12,6 +12,10 @@ vi.mock("@/lib/auth/get-current-user", () => ({
   getCurrentUser: getCurrentUserMock,
 }));
 
+vi.mock("@/lib/auth/require-repository-onboarding", () => ({
+  requireRepositoryOnboarding: vi.fn(),
+}));
+
 vi.mock("@/lib/github/catalog", () => ({
   getAuthenticatedGitHubData: getAuthenticatedGitHubDataMock,
 }));

@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  getAuthenticatedGitHubIntegration,
+  getAuthenticatedGitHubIntegrations,
   getCurrentGitHubUser,
   type AuthenticatedGitHubIntegration,
 } from "@/lib/github/service";
@@ -11,6 +11,7 @@ import { getRepositories } from "@/lib/repositories/service";
 import type { SearchCatalog, SearchPullRequest, SearchRepository } from "@/lib/search/types";
 import type { SurfacePullRequest, SurfaceRepository } from "@/lib/github/types";
 import { syncRepositoryCatalog } from "@/lib/persistence/sync";
+import { createAdminClient } from "@/lib/supabase/server";
 
 const CACHE_TTL_MS = 60_000;
 const catalogCache = new Map<string, { expiresAt: number; catalog: SearchCatalog }>();
@@ -62,11 +63,64 @@ async function fetchGitHubData(
     getPullRequests(integration, githubLogin),
   ]);
 
+  let visibleRepositories = repositories;
+  let visiblePullRequests = pullRequests;
+  if (integration.installationId) {
+    const admin = createAdminClient();
+    const { data: activeRows, error: activeError } = await admin
+      .from("repositories")
+      .select("github_repository_id, full_name")
+      .eq("user_id", integration.userId)
+      .eq("is_active", true)
+      .eq("github_access_status", "connected")
+      .not("github_verified_at", "is", null);
+    if (activeError) throw new Error("Active repository lookup failed");
+    const { data: installationLinks, error: linkError } = await admin
+      .from("github_installation_repositories")
+      .select("github_repository_id")
+      .eq("user_id", integration.userId)
+      .eq("github_installation_id", integration.installationId);
+    if (linkError) throw new Error("Installation repository lookup failed");
+
+    const linkedIds = new Set((installationLinks ?? []).map((row) => Number(row.github_repository_id)));
+    const activeRowsForInstallation = (activeRows ?? []).filter((row) =>
+      linkedIds.has(Number(row.github_repository_id)),
+    );
+    const activeIds = new Set(activeRowsForInstallation.map((row) => String(row.github_repository_id)));
+    const activeNames = new Set(activeRowsForInstallation.map((row) => row.full_name));
+    visibleRepositories = repositories.filter((repository) => activeIds.has(repository.id));
+    visiblePullRequests = pullRequests.filter((pullRequest) => activeNames.has(pullRequest.repositoryFullName));
+  }
+
+  return {
+    repositories: visibleRepositories,
+    pullRequests: visiblePullRequests,
+    github: { available: true, reason: "ok" },
+  };
+}
+
+async function fetchGitHubDataForIntegrations(
+  integrations: AuthenticatedGitHubIntegration[],
+): Promise<AuthenticatedGitHubData> {
+  const results = await Promise.all(integrations.map(fetchGitHubData));
+  const repositoriesById = new Map<string, SurfaceRepository>();
+  const pullRequestsById = new Map<string, SurfacePullRequest>();
+  for (const result of results) {
+    for (const repository of result.repositories) {
+      repositoriesById.set(repository.id, repository);
+    }
+    for (const pullRequest of result.pullRequests) {
+      pullRequestsById.set(`${pullRequest.repositoryFullName}#${pullRequest.number}`, pullRequest);
+    }
+  }
+  const repositories = Array.from(repositoriesById.values());
+  const pullRequests = Array.from(pullRequestsById.values());
+
   try {
-    await syncRepositoryCatalog(integration.userId, repositories, pullRequests);
+    await syncRepositoryCatalog(integrations[0].userId, repositories, pullRequests);
   } catch (error) {
     console.warn("Surface catalog synchronization failed", {
-      userId: integration.userId,
+      userId: integrations[0].userId,
       error: error instanceof Error ? error.message : "unknown_error",
     });
   }
@@ -82,7 +136,7 @@ export async function getAuthenticatedGitHubData(): Promise<
   | { ok: true; data: AuthenticatedGitHubData }
   | { ok: false; status: 401 | 500; data: AuthenticatedGitHubData }
 > {
-  const integrationResult = await getAuthenticatedGitHubIntegration();
+  const integrationResult = await getAuthenticatedGitHubIntegrations();
 
   if (!integrationResult.ok && integrationResult.reason === "unauthenticated") {
     return {
@@ -108,7 +162,7 @@ export async function getAuthenticatedGitHubData(): Promise<
   }
 
   try {
-    const data = await fetchGitHubData(integrationResult.integration);
+    const data = await fetchGitHubDataForIntegrations(integrationResult.integrations);
     return { ok: true, data };
   } catch {
     return {
@@ -127,12 +181,12 @@ export async function getAuthenticatedSearchCatalog(): Promise<
   | { ok: true; catalog: SearchCatalog }
   | { ok: false; status: 401 | 500 }
 > {
-  const integrationResult = await getAuthenticatedGitHubIntegration();
+  const integrationResult = await getAuthenticatedGitHubIntegrations();
   if (!integrationResult.ok && integrationResult.reason === "unauthenticated") {
     return { ok: false, status: 401 };
   }
 
-  const userId = integrationResult.ok ? integrationResult.integration.userId : null;
+  const userId = integrationResult.ok ? integrationResult.integrations[0]?.userId ?? null : null;
   const cached = userId ? catalogCache.get(userId) : null;
   if (cached && cached.expiresAt > Date.now()) {
     return { ok: true, catalog: cached.catalog };
@@ -149,14 +203,14 @@ export async function getAuthenticatedSearchCatalog(): Promise<
   }
 
   try {
-    const data = await fetchGitHubData(integrationResult.integration);
+    const data = await fetchGitHubDataForIntegrations(integrationResult.integrations);
     const catalog: SearchCatalog = {
       repositories: mapRepositories(data.repositories),
       pullRequests: mapPullRequests(data.pullRequests),
       reports: [],
       github: data.github,
     };
-    catalogCache.set(integrationResult.integration.userId, {
+    catalogCache.set(integrationResult.integrations[0].userId, {
       expiresAt: Date.now() + CACHE_TTL_MS,
       catalog,
     });

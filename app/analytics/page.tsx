@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import AnalyticsContent from "@/components/analytics/AnalyticsContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { requireRepositoryOnboarding } from "@/lib/auth/require-repository-onboarding";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getLatestAnalysisForPullRequest } from "@/lib/analysis/repository";
 import { aggregateAnalyticsData, decisionFor } from "@/lib/analytics/dashboard";
@@ -17,6 +18,7 @@ export default async function AnalyticsPage({
     redirect("/login");
   }
 
+  await requireRepositoryOnboarding(user.id);
   const githubResult = await getAuthenticatedGitHubData();
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import { ReportsWorkspace } from "@/components/reports/ReportsWorkspace";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { requireRepositoryOnboarding } from "@/lib/auth/require-repository-onboarding";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { getDashboardAnalysisState } from "@/lib/analysis/repository";
 import { buildAssessmentView } from "@/lib/analysis/frontend-contract";
@@ -38,6 +39,7 @@ export default async function ReportsPage({
 }) {
   const { user } = await getCurrentUser();
   if (!user) redirect("/login");
+  await requireRepositoryOnboarding(user.id);
 
   const githubResult = await getAuthenticatedGitHubData();
   const requestedRepository = (await searchParams)?.repository;

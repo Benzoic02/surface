@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
   FolderGit2,
   FileText,
+  Github,
   Settings,
 } from "lucide-react";
 
@@ -114,6 +115,7 @@ const NAV_ITEMS = [
   { label: "Repositories", icon: FolderGit2, href: "/repositories" },
   { label: "Reports", icon: FileText, href: "/reports" },
   { label: "Analytics", icon: AnalyticsIcon, href: "/analytics" },
+  { label: "GitHub access", icon: Github, href: "/onboarding?manage=1" },
   { label: "Settings", icon: Settings, href: "/settings" },
 ];
 
@@ -250,7 +252,8 @@ export default function Sidebar() {
 
         <nav className="flex flex-col gap-1 p-3">
           {NAV_ITEMS.map(({ label, icon: Icon, href }) => {
-            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            const route = href.split("?")[0];
+            const active = route === "/" ? pathname === "/" : pathname.startsWith(route);
 
             return (
               <Link

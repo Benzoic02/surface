@@ -119,6 +119,10 @@ describe("report page data loader", () => {
         pullRequest: expect.objectContaining({ number: 5, repositoryFullName: "Benzoic02/surface" }),
       },
     });
+    expect(mockedIntegration).toHaveBeenCalledWith({
+      requireInstallation: true,
+      repositoryFullName: "Benzoic02/surface",
+    });
   });
 
   it("keeps the report available when report persistence fails", async () => {

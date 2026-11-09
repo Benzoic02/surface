@@ -2,16 +2,21 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import {
   createGitHubAppInstallationAccessToken,
+  getGitHubAppInstallationDetails,
   getGitHubAppInstallationRepositories,
   getGitHubInstallationById,
   getGitHubInstallationRecordById,
+  requireGitHubRepositoryReverification,
   syncInstallationRepositories,
   updateGitHubInstallationStatus,
+  upsertGitHubInstallation,
 } from "@/lib/github/installations";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getPullRequest, getPullRequestFiles } from "@/lib/pull-requests/service";
 import { syncPullRequest, syncRepository } from "@/lib/persistence/sync";
 import { queueAnalysisForPullRequest } from "@/lib/analysis/worker";
+import { getBillingSnapshot } from "@/lib/billing/entitlements";
+import { getPlanDefinition } from "@/lib/billing/plans";
 
 export type NormalizedGitHubEvent = {
   deliveryId?: string;
@@ -207,6 +212,44 @@ export async function syncAndQueuePullRequest(event: NormalizedGitHubEvent) {
     throw new Error(`Repository ${event.repositoryFullName} is not covered by GitHub installation ${event.installationId}`);
   }
 
+  const admin = createAdminClient();
+  const { data: activeRepository, error: activeRepositoryError } = await admin
+    .from("repositories")
+    .select("github_repository_id")
+    .eq("user_id", installation.user_id)
+    .eq("github_repository_id", repository.id)
+    .eq("is_active", true)
+    .eq("github_access_status", "connected")
+    .not("github_verified_at", "is", null)
+    .maybeSingle();
+  if (activeRepositoryError) throw new Error("Active repository authorization lookup failed");
+  if (!activeRepository) return { installationId: event.installationId, userId: installation.user_id, repositoryId: null, pullRequestId: null, jobId: null };
+
+  const billing = await getBillingSnapshot(installation.user_id, { useAdmin: true });
+  const limit = getPlanDefinition(billing.plan).repositoryLimit;
+  const { data: activeRepositories, error: entitlementError } = await admin
+    .from("repositories")
+    .select("github_repository_id")
+    .eq("user_id", installation.user_id)
+    .eq("is_active", true)
+    .eq("github_access_status", "connected")
+    .not("github_verified_at", "is", null);
+  if (entitlementError) throw new Error("Repository entitlement lookup failed");
+  const activeCount = new Set((activeRepositories ?? []).map((row) => Number(row.github_repository_id))).size;
+  if (limit !== null && activeCount > limit) {
+    return { installationId: event.installationId, userId: installation.user_id, repositoryId: null, pullRequestId: null, jobId: null };
+  }
+
+  const { data: installationLink, error: installationLinkError } = await admin
+    .from("github_installation_repositories")
+    .select("github_repository_id")
+    .eq("user_id", installation.user_id)
+    .eq("github_installation_id", event.installationId)
+    .eq("github_repository_id", repository.id)
+    .maybeSingle();
+  if (installationLinkError) throw new Error("Installation repository authorization lookup failed");
+  if (!installationLink) return { installationId: event.installationId, userId: installation.user_id, repositoryId: null, pullRequestId: null, jobId: null };
+
   const pullRequest = await getPullRequest(integration, event.repositoryOwner, event.repositoryName, event.pullRequestNumber);
   const filesResult = await getPullRequestFiles(integration, event.repositoryOwner, event.repositoryName, event.pullRequestNumber);
   const surfaceRepository = {
@@ -248,7 +291,22 @@ export async function handleGitHubWebhookEvent(event: NormalizedGitHubEvent): Pr
     }
     if (event.eventType === "installation") {
       const nextStatus = event.action === "suspend" ? "suspended" : event.action === "deleted" ? "deleted" : "active";
-      await updateGitHubInstallationStatus(event.installationId, nextStatus);
+      const updated = await updateGitHubInstallationStatus(event.installationId, nextStatus);
+      if (!updated) throw new Error("GitHub installation status could not be updated");
+      if (event.action === "new_permissions_accepted") {
+        const details = await getGitHubAppInstallationDetails(event.installationId);
+        await upsertGitHubInstallation({
+          userId: installation.user_id,
+          installationId: event.installationId,
+          accountId: details.account?.id ?? null,
+          accountLogin: details.account?.login ?? null,
+          accountType: details.account?.type ?? null,
+          status: details.suspended_at || details.suspended_by ? "suspended" : "active",
+          repositorySelection: details.repository_selection ?? "selected",
+          permissions: details.permissions ?? {},
+        });
+        await requireGitHubRepositoryReverification(installation.user_id, event.installationId);
+      }
     }
     if (event.eventType === "installation_repositories" || event.action === "created" || event.action === "unsuspend") {
       await syncInstallationRepositories(installation.user_id, event.installationId);

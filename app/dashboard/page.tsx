@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import DashboardContent from "@/components/dashboard/DashboardContent";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
+import { requireRepositoryOnboarding } from "@/lib/auth/require-repository-onboarding";
 import { getDashboardAnalysisState } from "@/lib/analysis/repository";
 import { getAuthenticatedGitHubData } from "@/lib/github/catalog";
 import { buildDashboardAnalysisEntries, buildDashboardProjection } from "@/lib/dashboard/projection";
@@ -18,6 +19,7 @@ export default async function DashboardPage({
     redirect("/login");
   }
 
+  await requireRepositoryOnboarding(user.id);
   const result = await getAuthenticatedGitHubData();
 
   if (!result.ok && result.status === 401) {

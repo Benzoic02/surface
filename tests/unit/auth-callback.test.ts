@@ -15,7 +15,7 @@ describe("Supabase OAuth callback", () => {
     });
   });
 
-  it("accepts a valid user session when the optional GitHub provider token is absent", async () => {
+  it("sends an authenticated OAuth callback into mandatory repository onboarding", async () => {
     exchangeCodeForSessionMock.mockResolvedValue({
       data: { session: { user: { id: "user-1" } } },
       error: null,
@@ -24,6 +24,6 @@ describe("Supabase OAuth callback", () => {
     const { GET } = await import("@/app/auth/callback/route");
     const response = await GET(new Request("https://surface.benzoicai.com/auth/callback?code=auth-code"));
 
-    expect(response.headers.get("location")).toBe("https://surface.benzoicai.com/login?connect=github");
+    expect(response.headers.get("location")).toBe("https://surface.benzoicai.com/onboarding");
   });
 });

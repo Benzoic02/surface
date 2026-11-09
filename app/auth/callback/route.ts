@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     console.log('OAuth callback reached: yes')
     console.log('code present:', Boolean(code))
     console.log('provider: github')
-    console.log('redirect destination:', new URL('/dashboard', canonicalOrigin).toString())
+    console.log('redirect destination:', new URL('/onboarding', canonicalOrigin).toString())
   }
 
   if (!code) {
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
       return NextResponse.redirect(loginUrl)
     }
 
-    return NextResponse.redirect(new URL('/login?connect=github', canonicalOrigin))
+    return NextResponse.redirect(new URL('/onboarding', canonicalOrigin))
   } catch (error) {
     console.error('Supabase OAuth code exchange failed', {
       error: error instanceof Error ? error.message : 'unknown_error',
