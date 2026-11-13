@@ -3,9 +3,10 @@ import { GitHubButton } from "./GithubButton";
 
 interface LoginScreenProps {
   onContinue: () => void;
+  notice?: string | null;
 }
 
-export function LoginScreen({ onContinue }: LoginScreenProps) {
+export function LoginScreen({ onContinue, notice }: LoginScreenProps) {
   return (
     <section className="mx-auto w-full max-w-sm rounded-[4px] border border-border bg-bg-secondary px-4 py-4 shadow-card sm:px-5 sm:py-5">
       <div className="mx-auto flex max-w-[18rem] flex-col items-center text-center">
@@ -25,6 +26,11 @@ export function LoginScreen({ onContinue }: LoginScreenProps) {
         <p className="mt-3 text-sm text-content-secondary">
           Surface analyzes your pull requests and surfaces the changes that deserve human judgment.
         </p>
+        {notice ? (
+          <p role="status" className="mt-4 text-sm text-teal">
+            {notice}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-6 grid gap-3">

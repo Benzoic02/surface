@@ -18,6 +18,15 @@ export default async function DashboardPage({
   }
 
   const result = await getAuthenticatedGitHubData();
+
+  if (!result.ok && result.status === 401) {
+    redirect("/login?reason=github_reauth");
+  }
+
+  if (result.ok && !result.data.github.available && result.data.github.reason === "no_token") {
+    redirect("/login?reason=github_reauth");
+  }
+
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
   const context = await resolveRepositoryContext(result.data, requestedRepositoryValue);

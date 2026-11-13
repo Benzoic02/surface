@@ -25,6 +25,7 @@ type AuthState = (typeof STATES)[keyof typeof STATES];
 export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const loginInFlight = useRef(false);
 
   useEffect(() => {
@@ -32,6 +33,11 @@ export default function LoginPage() {
 
     const redirectIfSignedIn = async () => {
       try {
+        const requiresGitHubReauth = new URLSearchParams(window.location.search).get("reason") === "github_reauth";
+        if (requiresGitHubReauth) {
+          setLoginNotice("Your GitHub session needs to be refreshed. Sign in again to continue.");
+        }
+
         const supabase = createClient();
         const {
           data: { session },
@@ -41,7 +47,7 @@ export default function LoginPage() {
           return;
         }
 
-        if (session) {
+        if (session && !requiresGitHubReauth) {
           router.replace("/dashboard");
         }
       } catch {
@@ -114,9 +120,9 @@ export default function LoginPage() {
           />
         );
       default:
-        return <LoginScreen onContinue={handleGitHubLogin} />;
+          return <LoginScreen onContinue={handleGitHubLogin} notice={loginNotice} />;
     }
-  }, [authState, handleGitHubAppInstall, handleGitHubLogin, router]);
+  }, [authState, handleGitHubAppInstall, handleGitHubLogin, loginNotice, router]);
 
   return (
     <main className="login-grid-background grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">

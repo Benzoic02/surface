@@ -11,7 +11,7 @@ export function GitHubConnect({ onConnect, onContinueWithout }: GitHubConnectPro
           <img src="/repo-git-svgrepo-com.svg" alt="" aria-hidden="true" className="h-8 w-8" />
         </div>
 
-        <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
+        <h1 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-content-primary">
           Connect GitHub.
         </h1>
         <p className="mt-3 max-w-sm text-sm text-content-secondary">
