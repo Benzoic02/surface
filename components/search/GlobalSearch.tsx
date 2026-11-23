@@ -101,7 +101,7 @@ export default function GlobalSearch() {
       });
 
       if (response.status === 401) {
-        setStatus("error");
+        router.replace("/login?reason=github_reauth");
         return;
       }
 
@@ -116,7 +116,7 @@ export default function GlobalSearch() {
     } catch {
       setStatus("error");
     }
-  }, []);
+  }, [router]);
 
   const openPanel = useCallback(() => {
     setOpen(true);

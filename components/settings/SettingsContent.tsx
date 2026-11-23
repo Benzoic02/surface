@@ -685,7 +685,7 @@ export default function SettingsContent({ user, billing }: { user: Authenticated
           <button type="button" onClick={() => void loadGitHubStatus()} disabled={githubStatusLoading} className="inline-flex items-center rounded-[4px] border border-border bg-bg-secondary px-3 py-2 text-small font-medium text-content-primary hover:bg-bg-hover disabled:opacity-60">
             {githubStatusLoading ? "Testing connection" : "Test connection"}
           </button>
-          {!githubStatus?.connected ? <a href="/api/github/install" className="text-small text-teal hover:text-teal/80">Connect GitHub</a> : null}
+          {!githubStatus?.connected ? <a href="/login?reason=github_reauth" className="text-small text-teal hover:text-teal/80">Sign in again</a> : null}
           {githubStatus?.connected ? <a href="/repositories" className="text-small text-teal hover:text-teal/80">Manage GitHub repositories</a> : null}
           {githubStatusError ? <span className="text-small text-danger">{githubStatusError}</span> : null}
         </div>

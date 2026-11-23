@@ -44,10 +44,11 @@ export async function loadReportPageData({
 
   const integrationResult = await getAuthenticatedGitHubIntegration();
   if (!integrationResult.ok) {
+    const authenticationFailure = integrationResult.reason === "unauthenticated" || integrationResult.reason === "no_token";
     return {
       ok: false,
-      status: integrationResult.reason === "unauthenticated" ? 401 : 403,
-      error: integrationResult.reason === "unauthenticated" ? "unauthenticated" : "github_integration_unavailable",
+      status: authenticationFailure ? 401 : 403,
+      error: authenticationFailure ? "unauthenticated" : "github_integration_unavailable",
     };
   }
 

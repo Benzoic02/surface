@@ -442,7 +442,7 @@ export default function RepositoriesContent({
           <section className="rounded-[4px] border border-border bg-bg-elevated p-8 text-small text-content-muted shadow-card">
             {data.github.reason === "github_error"
               ? "GitHub data could not be retrieved right now."
-              : "Connect GitHub to see your repositories and review surface."}
+              : "Your GitHub session needs to be refreshed. Sign in again to continue."}
           </section>
         ) : filteredRepositories.length === 0 ? (
           <section className="rounded-[4px] border border-border bg-bg-elevated p-8 text-small text-content-muted shadow-card">

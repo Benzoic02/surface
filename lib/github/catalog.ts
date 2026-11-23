@@ -21,6 +21,18 @@ export type AuthenticatedGitHubData = {
   github: SearchCatalog["github"];
 };
 
+function isGitHubAuthenticationError(error: unknown) {
+  return typeof error === "object" && error !== null && "status" in error && error.status === 401;
+}
+
+function emptyGitHubData(reason: SearchCatalog["github"]["reason"]): AuthenticatedGitHubData {
+  return {
+    repositories: [],
+    pullRequests: [],
+    github: { available: false, reason },
+  };
+}
+
 function mapRepositories(repos: SurfaceRepository[]): SearchRepository[] {
   return repos.map((repo) => {
     return {
@@ -88,37 +100,34 @@ export async function getAuthenticatedGitHubData(): Promise<
     return {
       ok: false,
       status: 401,
-      data: {
-        repositories: [],
-        pullRequests: [],
-        github: { available: false, reason: null },
-      },
+      data: emptyGitHubData(null),
     };
   }
 
   if (!integrationResult.ok) {
     return {
-      ok: true,
-      data: {
-        repositories: [],
-        pullRequests: [],
-        github: { available: false, reason: "no_token" },
-      },
+      ok: false,
+      status: 401,
+      data: emptyGitHubData("no_token"),
     };
   }
 
   try {
     const data = await fetchGitHubData(integrationResult.integration);
     return { ok: true, data };
-  } catch {
+  } catch (error) {
+    if (isGitHubAuthenticationError(error)) {
+      return {
+        ok: false,
+        status: 401,
+        data: emptyGitHubData("no_token"),
+      };
+    }
+
     return {
       ok: false,
       status: 500,
-      data: {
-        repositories: [],
-        pullRequests: [],
-        github: { available: false, reason: "github_error" },
-      },
+      data: emptyGitHubData("github_error"),
     };
   }
 }
@@ -139,13 +148,7 @@ export async function getAuthenticatedSearchCatalog(): Promise<
   }
 
   if (!integrationResult.ok) {
-    const catalog: SearchCatalog = {
-      pullRequests: [],
-      repositories: [],
-      reports: [],
-      github: { available: false, reason: "no_token" },
-    };
-    return { ok: true, catalog };
+    return { ok: false, status: 401 };
   }
 
   try {
@@ -161,7 +164,11 @@ export async function getAuthenticatedSearchCatalog(): Promise<
       catalog,
     });
     return { ok: true, catalog };
-  } catch {
+  } catch (error) {
+    if (isGitHubAuthenticationError(error)) {
+      return { ok: false, status: 401 };
+    }
+
     return {
       ok: true,
       catalog: {
