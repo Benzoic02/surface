@@ -19,6 +19,10 @@ export default async function RepositoriesPage({
 
   await requireRepositoryOnboarding(user.id);
   const result = await getAuthenticatedGitHubData();
+  if (!result.ok && result.status === 401) {
+    redirect("/login?reason=github_reauth");
+  }
+
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
   const context = await resolveRepositoryContext(result.data, requestedRepositoryValue);

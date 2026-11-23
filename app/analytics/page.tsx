@@ -20,6 +20,10 @@ export default async function AnalyticsPage({
 
   await requireRepositoryOnboarding(user.id);
   const githubResult = await getAuthenticatedGitHubData();
+  if (!githubResult.ok && githubResult.status === 401) {
+    redirect("/login?reason=github_reauth");
+  }
+
   const requestedRepository = (await searchParams)?.repository;
   const requestedRepositoryValue = Array.isArray(requestedRepository) ? requestedRepository[0] : requestedRepository;
   const context = await resolveRepositoryContext(

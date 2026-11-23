@@ -268,14 +268,26 @@ describe("authenticated search catalog", () => {
     expect(result).toMatchObject({ ok: true, data: { github: { available: true }, repositories: [{ fullName: "benzoic/surface" }] } });
   });
 
-  it("returns an empty unavailable catalog without a provider token", async () => {
+  it("returns unauthorized when there are no active GitHub installations", async () => {
     mockedIntegrations.mockResolvedValue({ ok: false, reason: "installation_missing" });
 
-    await expect(getAuthenticatedSearchCatalog()).resolves.toEqual({
-      ok: true,
-      catalog: { pullRequests: [], repositories: [], reports: [], github: { available: false, reason: "no_token" } },
-    });
+    await expect(getAuthenticatedSearchCatalog()).resolves.toEqual({ ok: false, status: 401 });
     expect(mockedRepositories).not.toHaveBeenCalled();
+  });
+
+  it("returns unauthorized when GitHub rejects an expired credential", async () => {
+    mockedIntegrations.mockResolvedValue({
+      ok: true,
+      integrations: [{ userId: "expired-user", providerToken: "expired-token" }],
+    });
+    mockedGithubUser.mockRejectedValue({ status: 401, message: "Bad credentials" });
+
+    await expect(getAuthenticatedGitHubData()).resolves.toMatchObject({
+      ok: false,
+      status: 401,
+      data: { github: { available: false, reason: "no_token" } },
+    });
+    await expect(getAuthenticatedSearchCatalog()).resolves.toEqual({ ok: false, status: 401 });
   });
 
   it("returns unauthorized for an unauthenticated session", async () => {
