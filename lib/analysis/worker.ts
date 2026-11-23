@@ -2,6 +2,8 @@ import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
+import { getBillingSnapshot } from "@/lib/billing/entitlements";
+import { getPlanDefinition } from "@/lib/billing/plans";
 import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
 import { getPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { type AuthenticatedGitHubIntegration } from "@/lib/github/service";
@@ -177,30 +179,146 @@ export async function markAnalysisJobStale(job: AnalysisJob): Promise<AnalysisJo
   });
 }
 
+async function cancelAnalysisJob(job: AnalysisJob, code: string, message: string): Promise<AnalysisExecutionResult> {
+  const cancelled = await updateAnalysisJob({
+    userId: job.user_id,
+    id: job.id,
+    updates: {
+      status: "cancelled",
+      completed_at: new Date().toISOString(),
+      error_code: code,
+      error_message_safe: message,
+    },
+    useAdminDatabase: true,
+  });
+  return { ok: false, job: cancelled, reason: code };
+}
+
 export async function executeAnalysisJob(job: AnalysisJob, options?: { traceId?: string }): Promise<AnalysisExecutionResult> {
   const supabase = createAdminClient();
-  const [{ data: pullRequest }, { data: installations }] = await Promise.all([
-    supabase.from("pull_requests").select("number, repository_id").eq("id", job.pull_request_id).eq("user_id", job.user_id).maybeSingle(),
-    supabase.from("github_installations").select("github_installation_id").eq("user_id", job.user_id).eq("status", "active").limit(1),
-  ]);
-
-  const { data: repository } = pullRequest?.repository_id
-    ? await supabase.from("repositories").select("owner, name").eq("id", pullRequest.repository_id).eq("user_id", job.user_id).maybeSingle()
-    : { data: null };
-  const installationId = installations?.[0]?.github_installation_id;
-  if (!pullRequest || !repository || typeof pullRequest.number !== "number" || !installationId) {
+  const { data: pullRequest, error: pullRequestError } = await supabase
+    .from("pull_requests")
+    .select("number, repository_id")
+    .eq("id", job.pull_request_id)
+    .eq("user_id", job.user_id)
+    .maybeSingle();
+  const { data: repository, error: repositoryError } = pullRequest?.repository_id
+    ? await supabase
+      .from("repositories")
+      .select("owner, name, github_repository_id, is_active, github_access_status, github_verified_at")
+      .eq("id", pullRequest.repository_id)
+      .eq("user_id", job.user_id)
+      .maybeSingle()
+    : { data: null, error: null };
+  if (pullRequestError || repositoryError) {
+    const failed = await markAnalysisJobFailed(job, { code: "JOB_CONTEXT_LOOKUP_FAILED", message: "The analysis job context could not be loaded." });
+    return { ok: false, job: failed, reason: "JOB_CONTEXT_LOOKUP_FAILED" };
+  }
+  if (!pullRequest || !repository || typeof pullRequest.number !== "number" ||
+    pullRequest.repository_id !== job.repository_id) {
     const failed = await markAnalysisJobFailed(job, { code: "JOB_CONTEXT_MISSING", message: "The analysis job is missing repository or installation context." });
     return { ok: false, job: failed, reason: "JOB_CONTEXT_MISSING" };
   }
+  if (!repository.is_active || repository.github_access_status !== "connected" || !repository.github_verified_at) {
+    return cancelAnalysisJob(job, "REPOSITORY_INACTIVE", "Repository access was suspended before this analysis ran.");
+  }
+
+  let billing;
+  try {
+    billing = await getBillingSnapshot(job.user_id, { useAdmin: true });
+  } catch {
+    const failed = await markAnalysisJobFailed(job, { code: "BILLING_LOOKUP_FAILED", message: "Repository entitlement could not be verified." });
+    return { ok: false, job: failed, reason: "BILLING_LOOKUP_FAILED" };
+  }
+  const repositoryLimit = getPlanDefinition(billing.plan).repositoryLimit;
+  const { data: activeRepositories, error: activeRepositoriesError } = await supabase
+    .from("repositories")
+    .select("github_repository_id")
+    .eq("user_id", job.user_id)
+    .eq("is_active", true)
+    .eq("github_access_status", "connected")
+    .not("github_verified_at", "is", null);
+  if (activeRepositoriesError) {
+    const failed = await markAnalysisJobFailed(job, { code: "REPOSITORY_ENTITLEMENT_LOOKUP_FAILED", message: "Repository entitlement could not be verified." });
+    return { ok: false, job: failed, reason: "REPOSITORY_ENTITLEMENT_LOOKUP_FAILED" };
+  }
+  const activeRepositoryCount = new Set((activeRepositories ?? [])
+    .map((activeRepository) => Number(activeRepository.github_repository_id))).size;
+  if (repositoryLimit !== null && activeRepositoryCount > repositoryLimit) {
+    return cancelAnalysisJob(job, "REPOSITORY_LIMIT_EXCEEDED", "Analysis paused because active repositories exceed the current plan limit.");
+  }
+
+  const { data: links, error: linksError } = await supabase
+    .from("github_installation_repositories")
+    .select("github_installation_id")
+    .eq("user_id", job.user_id)
+    .eq("github_repository_id", Number(repository.github_repository_id));
+  if (linksError) {
+    const failed = await markAnalysisJobFailed(job, { code: "INSTALLATION_LOOKUP_FAILED", message: "Repository installation access could not be verified." });
+    return { ok: false, job: failed, reason: "INSTALLATION_LOOKUP_FAILED" };
+  }
+  const installationIds = Array.from(new Set((links ?? []).map((link) => Number(link.github_installation_id))));
+  const { data: installations, error: installationsError } = installationIds.length
+    ? await supabase
+      .from("github_installations")
+      .select("github_installation_id, github_account_login, permissions")
+      .eq("user_id", job.user_id)
+      .eq("status", "active")
+      .in("github_installation_id", installationIds)
+    : { data: [], error: null };
+  if (installationsError) {
+    const failed = await markAnalysisJobFailed(job, { code: "INSTALLATION_LOOKUP_FAILED", message: "Repository installation access could not be verified." });
+    return { ok: false, job: failed, reason: "INSTALLATION_LOOKUP_FAILED" };
+  }
+  const eligibleInstallations = (installations ?? []).filter((installation) => {
+    const permissions = (installation.permissions ?? {}) as Record<string, string>;
+    return permissions.pull_requests === "read" || permissions.pull_requests === "write";
+  });
+  if (eligibleInstallations.length === 0) {
+    return cancelAnalysisJob(job, "REPOSITORY_ACCESS_UNAVAILABLE", "No active GitHub App installation can access this repository.");
+  }
 
   try {
-    const accessToken = await createGitHubAppInstallationAccessToken(Number(installationId));
+    let accessToken: Awaited<ReturnType<typeof createGitHubAppInstallationAccessToken>> | null = null;
+    let selectedInstallation: (typeof eligibleInstallations)[number] | null = null;
+    for (const installation of eligibleInstallations) {
+      try {
+        accessToken = await createGitHubAppInstallationAccessToken(
+          Number(installation.github_installation_id),
+          [Number(repository.github_repository_id)],
+        );
+        selectedInstallation = installation;
+        break;
+      } catch {
+        continue;
+      }
+    }
+    if (!accessToken || !selectedInstallation) {
+      throw new Error("No eligible GitHub App installation token could be created");
+    }
+
     const integration: AuthenticatedGitHubIntegration = {
       userId: job.user_id,
       providerToken: accessToken.token,
+      githubLogin: selectedInstallation.github_account_login ?? null,
+      installationId: Number(selectedInstallation.github_installation_id),
       authMode: "session",
     };
     const context = await getPullRequestAnalysisContext(integration, repository.owner, repository.name, pullRequest.number);
+    const { data: stillActiveRepository, error: activeCheckError } = await supabase
+      .from("repositories")
+      .select("id")
+      .eq("id", job.repository_id)
+      .eq("user_id", job.user_id)
+      .eq("is_active", true)
+      .eq("github_access_status", "connected")
+      .not("github_verified_at", "is", null)
+      .maybeSingle();
+    if (activeCheckError) throw new Error("Repository access could not be re-verified before analysis");
+    if (!stillActiveRepository) {
+      return cancelAnalysisJob(job, "REPOSITORY_INACTIVE", "Repository access was suspended before this analysis ran.");
+    }
+
     const result = await analyzePullRequestIntelligence(integration, {
       userId: job.user_id,
       repositoryOwner: repository.owner,

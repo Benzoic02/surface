@@ -3,17 +3,24 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { createGitHubAppInstallationAccessToken } from "@/lib/github/installations";
+import { getBillingSnapshot } from "@/lib/billing/entitlements";
+import { getPlanDefinition } from "@/lib/billing/plans";
 
 export type AuthenticatedGitHubIntegration = {
   userId: string;
   providerToken?: string | null;
   githubLogin?: string | null;
+  installationId?: number;
   authMode?: "session" | "benchmark-token" | "public";
 };
 
 export type AuthenticatedGitHubIntegrationResult =
   | { ok: true; integration: AuthenticatedGitHubIntegration }
   | { ok: false; reason: "unauthenticated" | "no_token" | "missing_token" | "private_repository_requires_authentication" | "rate_limited" | "forbidden" | "installation_missing" | "installation_unavailable" | "installation_token_unavailable" };
+
+export type AuthenticatedGitHubIntegrationsResult =
+  | { ok: true; integrations: AuthenticatedGitHubIntegration[] }
+  | { ok: false; reason: "unauthenticated" | "installation_missing" | "installation_unavailable" | "installation_token_unavailable" };
 
 export class GitHubApiError extends Error {
   constructor(
@@ -66,7 +73,10 @@ export async function getPublicGitHubIntegration(): Promise<AuthenticatedGitHubI
   };
 }
 
-export async function getAuthenticatedGitHubIntegration(options?: { requireInstallation?: boolean }): Promise<AuthenticatedGitHubIntegrationResult> {
+export async function getAuthenticatedGitHubIntegration(options?: {
+  requireInstallation?: boolean;
+  repositoryFullName?: string;
+}): Promise<AuthenticatedGitHubIntegrationResult> {
   const supabase = await createClient();
   const { data: userData, error } = await supabase.auth.getUser();
 
@@ -74,76 +84,193 @@ export async function getAuthenticatedGitHubIntegration(options?: { requireInsta
     return { ok: false, reason: "unauthenticated" };
   }
 
-  const { data: sessionData } = await supabase.auth.getSession();
-  const providerToken = sessionData.session?.provider_token ?? null;
-
   try {
-    const admin = options?.requireInstallation ? createAdminClient() : supabase;
-    const { data: installation, error: installationError } = await admin
+    const admin = createAdminClient();
+    const { data: installations, error: installationError } = await admin
       .from("github_installations")
-      .select("github_installation_id, github_account_login")
+      .select("github_installation_id, github_account_login, permissions")
       .eq("user_id", userData.user.id)
       .eq("status", "active")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .order("updated_at", { ascending: false });
 
     if (installationError) {
-      if (options?.requireInstallation) return { ok: false, reason: "installation_unavailable" };
-      throw installationError;
+      return { ok: false, reason: "installation_unavailable" };
     }
 
-    if (installation?.github_installation_id) {
+    if (!installations?.length) {
+      return { ok: false, reason: "installation_missing" };
+    }
+
+    const { data: activeRepositories, error: activeRepositoriesError } = await admin
+      .from("repositories")
+      .select("github_repository_id")
+      .eq("user_id", userData.user.id)
+      .eq("is_active", true)
+      .eq("github_access_status", "connected")
+      .not("github_verified_at", "is", null);
+    if (activeRepositoriesError) return { ok: false, reason: "installation_unavailable" };
+    const activeRepositoryIds = new Set((activeRepositories ?? [])
+      .map((repository) => Number(repository.github_repository_id)));
+    if (activeRepositoryIds.size === 0) return { ok: false, reason: "installation_missing" };
+
+    let repositoryScopeIds = Array.from(activeRepositoryIds);
+    if (options?.repositoryFullName) {
+      const { data: repository, error: repositoryError } = await admin
+        .from("repositories")
+        .select("github_repository_id")
+        .eq("user_id", userData.user.id)
+        .eq("full_name", options.repositoryFullName)
+        .eq("is_active", true)
+        .eq("github_access_status", "connected")
+        .not("github_verified_at", "is", null)
+        .maybeSingle();
+
+      if (repositoryError) return { ok: false, reason: "installation_unavailable" };
+      if (!repository) return { ok: false, reason: "installation_missing" };
+      repositoryScopeIds = [Number(repository.github_repository_id)];
+    }
+
+    const { data: links, error: linksError } = await admin
+      .from("github_installation_repositories")
+      .select("github_installation_id, github_repository_id")
+      .eq("user_id", userData.user.id)
+      .in("github_repository_id", repositoryScopeIds);
+
+    if (linksError) return { ok: false, reason: "installation_unavailable" };
+    const activeCount = activeRepositoryIds.size;
+    const billing = await getBillingSnapshot(userData.user.id);
+    const repositoryLimit = getPlanDefinition(billing.plan).repositoryLimit;
+    if (repositoryLimit !== null && activeCount > repositoryLimit) {
+      return { ok: false, reason: "installation_missing" };
+    }
+
+    const linkedIds = new Set((links ?? []).map((link) => Number(link.github_installation_id)));
+    const eligibleInstallations = installations.filter((installation) =>
+      linkedIds.has(Number(installation.github_installation_id)),
+    );
+
+    if (!eligibleInstallations.length) return { ok: false, reason: "installation_missing" };
+
+    let missingPullRequestPermission = false;
+    for (const installation of eligibleInstallations) {
+      const permissions = (installation.permissions ?? {}) as Record<string, string>;
+      if (permissions.pull_requests !== "read" && permissions.pull_requests !== "write") {
+        missingPullRequestPermission = true;
+        continue;
+      }
+
       try {
-        const accessToken = await createGitHubAppInstallationAccessToken(Number(installation.github_installation_id));
+        const installationId = Number(installation.github_installation_id);
+        const accessToken = options?.repositoryFullName
+          ? await createGitHubAppInstallationAccessToken(installationId, repositoryScopeIds)
+          : await createGitHubAppInstallationAccessToken(installationId);
         return {
           ok: true,
           integration: {
             userId: userData.user.id,
             providerToken: accessToken.token,
             githubLogin: installation.github_account_login ?? null,
+            installationId,
+            authMode: "session",
           },
         };
       } catch {
-        if (options?.requireInstallation && providerToken) {
-          return {
-            ok: true,
-            integration: { userId: userData.user.id, providerToken, authMode: "session" },
-          };
-        }
-        if (options?.requireInstallation) return { ok: false, reason: "installation_token_unavailable" };
+        continue;
       }
     }
-  } catch {
-    if (options?.requireInstallation && providerToken) {
-      return {
-        ok: true,
-        integration: { userId: userData.user.id, providerToken, authMode: "session" },
-      };
-    }
+
+    if (missingPullRequestPermission) return { ok: false, reason: "forbidden" };
+    return { ok: false, reason: "installation_token_unavailable" };
+  } catch (error) {
     if (options?.requireInstallation) return { ok: false, reason: "installation_unavailable" };
+    throw error;
   }
+}
 
-  if (options?.requireInstallation && providerToken) {
-    return {
-      ok: true,
-      integration: { userId: userData.user.id, providerToken, authMode: "session" },
-    };
+export async function getAuthenticatedGitHubIntegrations(): Promise<AuthenticatedGitHubIntegrationsResult> {
+  const supabase = await createClient();
+  const { data: userData, error } = await supabase.auth.getUser();
+  if (error || !userData.user) return { ok: false, reason: "unauthenticated" };
+
+  try {
+    const admin = createAdminClient();
+    const { data: installations, error: installationError } = await admin
+      .from("github_installations")
+      .select("github_installation_id, github_account_login, permissions")
+      .eq("user_id", userData.user.id)
+      .eq("status", "active")
+      .order("updated_at", { ascending: false });
+    if (installationError) return { ok: false, reason: "installation_unavailable" };
+    if (!installations?.length) return { ok: false, reason: "installation_missing" };
+
+    const { data: activeRepositories, error: activeRepositoriesError } = await admin
+      .from("repositories")
+      .select("github_repository_id")
+      .eq("user_id", userData.user.id)
+      .eq("is_active", true)
+      .eq("github_access_status", "connected")
+      .not("github_verified_at", "is", null);
+    if (activeRepositoriesError) return { ok: false, reason: "installation_unavailable" };
+
+    const activeRepositoryIds = new Set((activeRepositories ?? [])
+      .map((repository) => Number(repository.github_repository_id)));
+    if (activeRepositoryIds.size === 0) return { ok: false, reason: "installation_missing" };
+
+    let billing;
+    try {
+      billing = await getBillingSnapshot(userData.user.id);
+    } catch {
+      return { ok: false, reason: "installation_unavailable" };
+    }
+    const repositoryLimit = getPlanDefinition(billing.plan).repositoryLimit;
+    if (repositoryLimit !== null && activeRepositoryIds.size > repositoryLimit) {
+      return { ok: false, reason: "installation_missing" };
+    }
+
+    const { data: links, error: linksError } = await admin
+      .from("github_installation_repositories")
+      .select("github_installation_id, github_repository_id")
+      .eq("user_id", userData.user.id)
+      .in("github_repository_id", Array.from(activeRepositoryIds));
+    if (linksError) return { ok: false, reason: "installation_unavailable" };
+
+    const eligibleInstallations = installations.flatMap((installation) => {
+      const installationId = Number(installation.github_installation_id);
+      const repositoryIds = Array.from(new Set((links ?? [])
+        .filter((link) =>
+          Number(link.github_installation_id) === installationId &&
+          activeRepositoryIds.has(Number(link.github_repository_id)),
+        )
+        .map((link) => Number(link.github_repository_id))));
+      const permissions = (installation.permissions ?? {}) as Record<string, string>;
+      if (repositoryIds.length === 0 || (permissions.pull_requests !== "read" && permissions.pull_requests !== "write")) {
+        return [];
+      }
+
+      return [{ installation, installationId }];
+    });
+    if (eligibleInstallations.length === 0) return { ok: false, reason: "installation_missing" };
+
+    let integrations: AuthenticatedGitHubIntegration[];
+    try {
+      integrations = await Promise.all(eligibleInstallations.map(async ({ installation, installationId }) => {
+        const accessToken = await createGitHubAppInstallationAccessToken(installationId);
+        return {
+          userId: userData.user.id,
+          providerToken: accessToken.token,
+          githubLogin: installation.github_account_login ?? null,
+          installationId,
+          authMode: "session" as const,
+        };
+      }));
+    } catch {
+      return { ok: false, reason: "installation_token_unavailable" };
+    }
+
+    return { ok: true, integrations };
+  } catch {
+    return { ok: false, reason: "installation_unavailable" };
   }
-
-  if (options?.requireInstallation) return { ok: false, reason: "installation_missing" };
-
-  if (providerToken) {
-    return {
-      ok: true,
-      integration: {
-        userId: userData.user.id,
-        providerToken,
-      },
-    };
-  }
-
-  return { ok: false, reason: "no_token" };
 }
 
 export async function githubJson<T>(

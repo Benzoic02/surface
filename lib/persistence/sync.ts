@@ -168,9 +168,12 @@ export async function syncRepositoryCatalog(
   userId: string,
   repositories: SurfaceRepository[],
   pullRequests: SurfacePullRequest[],
+  options?: { useAdmin?: boolean },
 ) {
   const persistedRepositories: PersistedRepository[] = [];
-  const repositoryResults = await Promise.allSettled(repositories.map((repository) => syncRepository(userId, repository)));
+  const repositoryResults = await Promise.allSettled(repositories.map((repository) =>
+    syncRepository(userId, repository, options),
+  ));
 
   repositoryResults.forEach((result, index) => {
     if (result.status === "fulfilled") {
@@ -193,7 +196,7 @@ export async function syncRepositoryCatalog(
       throw new Error("Pull request repository was not present in the catalog");
     }
 
-    return syncPullRequest(userId, pullRequest, repositoryId);
+    return syncPullRequest(userId, pullRequest, repositoryId, undefined, options);
   }));
 
   pullRequestResults.forEach((result, index) => {

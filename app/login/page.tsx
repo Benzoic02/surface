@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { GitHubError } from "@/components/auth/GithubError";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, getBrowserSupabaseConfigurationError } from "@/lib/supabase/client";
 import { getAppOrigin } from "@/lib/url/origin";
 
 export const dynamic = "force-dynamic";
 
 const STATES = {
   login: "login",
+  connecting: "connecting",
   error: "error",
 } as const;
 
@@ -19,6 +20,7 @@ type AuthState = (typeof STATES)[keyof typeof STATES];
 export default function LoginPage() {
   const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>(STATES.login);
+  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const loginInFlight = useRef(false);
 
@@ -27,9 +29,20 @@ export default function LoginPage() {
 
     const redirectIfSignedIn = async () => {
       try {
-        const requiresGitHubReauth = new URLSearchParams(window.location.search).get("reason") === "github_reauth";
+        const searchParams = new URLSearchParams(window.location.search);
+        const requiresGitHubReauth = searchParams.get("reason") === "github_reauth";
         if (requiresGitHubReauth) {
           setLoginNotice("Your GitHub session needs to be refreshed. Sign in again to continue.");
+        }
+
+        if (searchParams.has("error")) {
+          setAuthErrorMessage("GitHub sign-in could not be completed. Please try again.");
+          setAuthState(STATES.error);
+          return;
+        }
+
+        if (getBrowserSupabaseConfigurationError()) {
+          return;
         }
 
         const supabase = createClient();
@@ -41,10 +54,11 @@ export default function LoginPage() {
           return;
         }
 
-        if (session && !requiresGitHubReauth) {
-          router.replace("/dashboard");
-        }
-      } catch {
+        if (session && !requiresGitHubReauth) router.replace("/onboarding");
+      } catch (error) {
+        console.error("Unable to restore the existing Supabase session", {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
     };
 
@@ -61,22 +75,48 @@ export default function LoginPage() {
     }
 
     loginInFlight.current = true;
+    setAuthErrorMessage(null);
+    setAuthState(STATES.connecting);
 
     try {
+      const configurationError = getBrowserSupabaseConfigurationError();
+      if (configurationError) {
+        setAuthErrorMessage(configurationError);
+        setAuthState(STATES.error);
+        return;
+      }
+
       const supabase = createClient();
       const redirectTo = `${getAppOrigin(window.location.origin)}/auth/callback`;
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "github",
         options: {
           redirectTo,
           scopes: "read:user user:email repo read:org",
+          skipBrowserRedirect: true,
         },
       });
 
       if (error) {
+        console.error("GitHub OAuth sign-in request failed", { error: error.message });
+        setAuthErrorMessage("GitHub sign-in could not be started. Please try again.");
         setAuthState(STATES.error);
+        return;
       }
-    } catch {
+
+      if (!data.url) {
+        console.error("GitHub OAuth sign-in did not return an authorization URL");
+        setAuthErrorMessage("GitHub sign-in could not be started. Please try again.");
+        setAuthState(STATES.error);
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch (error) {
+      console.error("Unable to start GitHub OAuth sign-in", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      setAuthErrorMessage("GitHub sign-in could not be started. Please try again.");
       setAuthState(STATES.error);
     } finally {
       loginInFlight.current = false;
@@ -85,17 +125,23 @@ export default function LoginPage() {
 
   const visibleContent = useMemo(() => {
     switch (authState) {
+      case STATES.connecting:
+        return <LoginScreen onContinue={handleGitHubLogin} notice="Connecting securely to GitHub…" />;
       case STATES.error:
         return (
           <GitHubError
+            message={authErrorMessage}
             onRetry={handleGitHubLogin}
-            onBack={() => setAuthState(STATES.login)}
+            onBack={() => {
+              setAuthErrorMessage(null);
+              setAuthState(STATES.login);
+            }}
           />
         );
       default:
-          return <LoginScreen onContinue={handleGitHubLogin} notice={loginNotice} />;
+        return <LoginScreen onContinue={handleGitHubLogin} notice={loginNotice} />;
     }
-  }, [authState, handleGitHubLogin, loginNotice]);
+  }, [authErrorMessage, authState, handleGitHubLogin, loginNotice]);
 
   return (
     <main className="login-grid-background grid min-h-screen place-items-center bg-bg-primary px-4 py-6 text-content-secondary sm:px-5">

@@ -37,7 +37,10 @@ export async function POST(request: Request) {
 
   let integrationResult: Awaited<ReturnType<typeof getAuthenticatedGitHubIntegration>>;
   try {
-    integrationResult = await getAuthenticatedGitHubIntegration({ requireInstallation: true });
+    integrationResult = await getAuthenticatedGitHubIntegration({
+      requireInstallation: true,
+      repositoryFullName: `${input.owner}/${input.repository}`,
+    });
   } catch {
     return NextResponse.json({ ok: false, category: "GITHUB_CONTEXT_FAILED", message: "GitHub authentication could not be initialized.", traceId, stage: "github.context" }, { status: 502 });
   }

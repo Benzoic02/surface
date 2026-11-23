@@ -57,7 +57,10 @@ export async function POST(request: Request) {
   const trace: Array<{ step: string; status: "started" | "completed" | "failed"; ms: number; detail?: string }> = [];
 
   try {
-    const integrationResult = await getAuthenticatedGitHubIntegration();
+    const integrationResult = await getAuthenticatedGitHubIntegration({
+      requireInstallation: true,
+      repositoryFullName: `${input.owner}/${input.repository}`,
+    });
     if (!integrationResult.ok) {
       return NextResponse.json(
         { error: integrationResult.reason === "unauthenticated" ? "unauthenticated" : "github_integration_unavailable" },
