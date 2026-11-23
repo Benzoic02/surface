@@ -1,4 +1,9 @@
-# 03 — User Flows
+Surface
+by Benzoic AI
+
+---
+
+# Experience Flows
 
 ---
 
@@ -212,6 +217,13 @@ or
 - Selected repositories
 
 ---
+
+For an existing installation returning with `setup_action=update`, Surface synchronizes
+the updated installation, verifies selected repository and pull-request access, activates
+repositories within the plan limit, and returns the signed-in owner to the dashboard.
+If verification fails or the plan limit is exceeded, Surface returns the owner to
+repository onboarding. New installations continue through repository verification
+before dashboard access.
 
 ## Installation Complete
 

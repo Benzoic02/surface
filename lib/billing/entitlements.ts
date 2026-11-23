@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { BILLING_PLANS, getPlanDefinition, isSubscriptionEntitled, type BillingPlan, type BillingInterval, type SubscriptionStatus } from "@/lib/billing/plans";
 
 export type BillingSnapshot = {
@@ -23,9 +24,9 @@ function nextMonthStart() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
 }
 
-export async function getBillingSnapshot(userId: string): Promise<BillingSnapshot> {
-  const supabase = await createClient();
-  const { data: subscription } = await supabase
+export async function getBillingSnapshot(userId: string, options?: { useAdmin?: boolean }): Promise<BillingSnapshot> {
+  const supabase = options?.useAdmin ? createAdminClient() : await createClient();
+  const { data: subscription, error: subscriptionError } = await supabase
     .from("billing_subscriptions")
     .select("plan,status,interval,seats,current_period_start,current_period_end,customer_id")
     .eq("user_id", userId)
@@ -33,6 +34,10 @@ export async function getBillingSnapshot(userId: string): Promise<BillingSnapsho
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  if (subscriptionError) {
+    throw new Error("Subscription entitlement lookup failed");
+  }
 
   const status = (subscription?.status ?? "unknown") as SubscriptionStatus;
   const plan = subscription && isSubscriptionEntitled(status) ? (subscription.plan as BillingPlan) : "free";
@@ -42,11 +47,15 @@ export async function getBillingSnapshot(userId: string): Promise<BillingSnapsho
   const usagePeriodEnd = subscription && isSubscriptionEntitled(status) && subscription.current_period_end
     ? subscription.current_period_end
     : nextMonthStart();
-  const { count } = await supabase
+  const { count, error: usageError } = await supabase
     .from("billing_monitored_prs")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("billing_period_start", usagePeriodStart);
+
+  if (usageError) {
+    throw new Error("Billing usage lookup failed");
+  }
 
   return {
     plan,

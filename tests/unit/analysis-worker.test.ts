@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { claimNextQueuedAnalysisJob, recoverExpiredRunningJobs } from "@/lib/analysis/worker";
+import { claimNextQueuedAnalysisJob, executeAnalysisJob, recoverExpiredRunningJobs } from "@/lib/analysis/worker";
 import { createAnalysisJob } from "@/lib/analysis/jobs";
 import { createAdminClient } from "@/lib/supabase/server";
+import * as analysisJobsRepository from "@/lib/analysis/analysis-jobs-repository";
+import * as githubInstallations from "@/lib/github/installations";
 
 vi.mock("@/lib/supabase/server", () => ({
   createAdminClient: vi.fn(),
@@ -140,6 +142,48 @@ describe("analysis worker", () => {
 
     expect(recovered).toHaveLength(1);
     expect(recovered[0].status).toBe("queued");
+  });
+
+  it("cancels a queued analysis when repository access was suspended", async () => {
+    const job = createAnalysisJob({
+      user_id: "user-1",
+      repository_id: "repo-1",
+      pull_request_id: "pr-1",
+      trigger_type: "pr_opened",
+      status: "running",
+      head_sha: "abc123",
+    });
+    const makeQuery = (data: unknown) => {
+      const query = {
+        select: vi.fn(() => query),
+        eq: vi.fn(() => query),
+        maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+      };
+      return query;
+    };
+    mockedCreateAdminClient.mockReturnValue({
+      from: vi.fn((table: string) => table === "pull_requests"
+        ? makeQuery({ number: 7, repository_id: "repo-1" })
+        : makeQuery({
+          owner: "acme",
+          name: "api",
+          github_repository_id: 99,
+          is_active: false,
+          github_access_status: "inactive",
+          github_verified_at: null,
+        })),
+    } as never);
+    const updateJob = vi.spyOn(analysisJobsRepository, "updateAnalysisJob")
+      .mockResolvedValue({ ...job, status: "cancelled" });
+    const createToken = vi.spyOn(githubInstallations, "createGitHubAppInstallationAccessToken");
+
+    const result = await executeAnalysisJob(job);
+
+    expect(result).toMatchObject({ ok: false, reason: "REPOSITORY_INACTIVE", job: { status: "cancelled" } });
+    expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({
+      updates: expect.objectContaining({ status: "cancelled", error_code: "REPOSITORY_INACTIVE" }),
+    }));
+    expect(createToken).not.toHaveBeenCalled();
   });
 
 });

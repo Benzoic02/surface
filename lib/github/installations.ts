@@ -64,6 +64,7 @@ async function githubAppRequest<T>(url: string, jwt: string, init?: RequestInit)
       Accept: "application/vnd.github+json",
       "User-Agent": "surface-app",
       Authorization: `Bearer ${jwt}`,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -96,31 +97,23 @@ export async function getGitHubAppWebhookConfiguration(): Promise<{ configured: 
   return { configured: typeof configuration.url === "string" && configuration.url.trim().length > 0, url: configuration.url ?? null };
 }
 
-export async function createGitHubAppInstallationAccessToken(installationId: number): Promise<{ token: string; expires_at: string }> {
+export async function createGitHubAppInstallationAccessToken(
+  installationId: number,
+  repositoryIds?: number[],
+): Promise<{ token: string; expires_at: string }> {
   const jwt = createGitHubAppJwt();
   return githubAppRequest<{ token: string; expires_at: string }>(
     `https://api.github.com/app/installations/${installationId}/access_tokens`,
     jwt,
-    { method: "POST" },
+    {
+      method: "POST",
+      ...(repositoryIds?.length ? { body: JSON.stringify({ repository_ids: repositoryIds }) } : {}),
+    },
   );
 }
 
 export async function getGitHubAppInstallationRepositories(installationId: number, installationToken: string) {
-  const response = await fetch("https://api.github.com/installation/repositories?per_page=100", {
-    cache: "no-store",
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "surface-app",
-      Authorization: `Bearer ${installationToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(`GitHub App repository lookup failed (${response.status}): ${message || response.statusText}`);
-  }
-
-  return (await response.json()) as { repositories?: Array<{
+  const repositories: Array<{
     id: number;
     name: string;
     full_name: string;
@@ -132,7 +125,37 @@ export async function getGitHubAppInstallationRepositories(installationId: numbe
     open_issues_count: number;
     language: string | null;
     owner: { login: string } | null;
-  }> };
+  }> = [];
+  let page = 1;
+
+  while (true) {
+    const response = await fetch(
+      `https://api.github.com/installation/repositories?per_page=100&page=${page}`,
+      {
+        cache: "no-store",
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "surface-app",
+          Authorization: `Bearer ${installationToken}`,
+        },
+      },
+    );
+
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`GitHub App repository lookup failed (${response.status}): ${message || response.statusText}`);
+    }
+
+    const result = await response.json() as { repositories?: typeof repositories };
+    if (!Array.isArray(result.repositories)) {
+      throw new Error("GitHub returned an invalid installation repository response");
+    }
+    repositories.push(...result.repositories);
+    if (result.repositories.length < 100) break;
+    page += 1;
+  }
+
+  return { repositories };
 }
 
 export async function upsertGitHubInstallation(input: {
@@ -145,8 +168,6 @@ export async function upsertGitHubInstallation(input: {
   repositorySelection?: GitHubRepositorySelection | null;
   permissions?: Record<string, string> | null;
 }): Promise<GitHubInstallationRecord> {
-  // The caller has already authenticated the user. Installation persistence is
-  // server-owned state, so it must not depend on the request's RLS session.
   const supabase = createAdminClient();
   const row = {
     user_id: input.userId,
@@ -159,10 +180,35 @@ export async function upsertGitHubInstallation(input: {
     permissions: input.permissions ?? null,
     updated_at: new Date().toISOString(),
   };
+  const { data: insertedInstallation, error: insertError } = await supabase
+    .from("github_installations")
+    .upsert(row, { onConflict: "github_installation_id", ignoreDuplicates: true })
+    .select()
+    .maybeSingle();
+
+  if (insertError) {
+    throw new Error(`GitHub installation persistence failed: ${insertError.message}`);
+  }
+
+  if (insertedInstallation) return insertedInstallation as GitHubInstallationRecord;
+
+  const { data: existingInstallation, error: existingInstallationError } = await supabase
+    .from("github_installations")
+    .select("user_id")
+    .eq("github_installation_id", Number(input.installationId))
+    .maybeSingle();
+  if (existingInstallationError) {
+    throw new Error("GitHub installation ownership lookup failed");
+  }
+  if (!existingInstallation || existingInstallation.user_id !== input.userId) {
+    throw new Error("GitHub installation is already associated with another Surface user");
+  }
 
   const { data, error } = await supabase
     .from("github_installations")
-    .upsert(row, { onConflict: "github_installation_id" })
+    .update(row)
+    .eq("github_installation_id", Number(input.installationId))
+    .eq("user_id", input.userId)
     .select()
     .single();
 
@@ -173,8 +219,65 @@ export async function upsertGitHubInstallation(input: {
   return data as GitHubInstallationRecord;
 }
 
+export async function verifyGitHubRepositoryAccess(input: {
+  installationToken: string;
+  repositoryId: number;
+  owner: string;
+  name: string;
+}) {
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "surface-app",
+    Authorization: `Bearer ${input.installationToken}`,
+  };
+  const repositoryResponse = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.name)}`,
+    { headers, cache: "no-store" },
+  );
+
+  if (!repositoryResponse.ok) {
+    throw new Error(`GitHub repository verification failed (${repositoryResponse.status})`);
+  }
+
+  const repository = await repositoryResponse.json() as { id?: number; full_name?: string };
+  if (repository.id !== input.repositoryId || typeof repository.full_name !== "string") {
+    throw new Error("GitHub repository identity did not match the selected repository");
+  }
+
+  const pullRequestsResponse = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.name)}/pulls?state=all&per_page=1`,
+    { headers, cache: "no-store" },
+  );
+  if (!pullRequestsResponse.ok) {
+    throw new Error(`GitHub pull request verification failed (${pullRequestsResponse.status})`);
+  }
+
+  const pullRequests = await pullRequestsResponse.json() as Array<{ number?: number }>;
+  if (!Array.isArray(pullRequests)) {
+    throw new Error("GitHub returned an invalid pull request verification response");
+  }
+
+  if (typeof pullRequests[0]?.number === "number") {
+    const filesResponse = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.name)}/pulls/${pullRequests[0].number}/files?per_page=1`,
+      { headers, cache: "no-store" },
+    );
+    if (!filesResponse.ok) {
+      throw new Error(`GitHub changed-file verification failed (${filesResponse.status})`);
+    }
+
+    const files = await filesResponse.json() as unknown;
+    if (!Array.isArray(files)) {
+      throw new Error("GitHub returned an invalid changed-file verification response");
+    }
+  }
+
+  return repository;
+}
+
 export async function getGitHubInstallationForUser(userId: string, installationId: number): Promise<GitHubInstallationRecord | null> {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("github_installations")
     .select("*")
@@ -223,7 +326,97 @@ export async function updateGitHubInstallationStatus(installationId: number, sta
     .eq("github_installation_id", installationId)
     .select()
     .maybeSingle();
-  return error || !data ? null : data as GitHubInstallationRecord;
+  if (error || !data) return null;
+
+  if (status !== "active") {
+    const { data: links, error: linksError } = await supabase
+      .from("github_installation_repositories")
+      .select("user_id, github_repository_id")
+      .eq("github_installation_id", installationId);
+    if (linksError) throw new Error("Installation repository lookup failed while suspending access");
+
+    const repositoryIdsByUser = new Map<string, number[]>();
+    for (const link of links ?? []) {
+      const repositoryIds = repositoryIdsByUser.get(link.user_id) ?? [];
+      repositoryIds.push(Number(link.github_repository_id));
+      repositoryIdsByUser.set(link.user_id, repositoryIds);
+    }
+
+    for (const [userId, repositoryIds] of repositoryIdsByUser) {
+      await deactivateRepositoriesWithoutActiveInstallations(userId, repositoryIds);
+    }
+  }
+
+  return data as GitHubInstallationRecord;
+}
+
+export async function deactivateRepositoriesWithoutActiveInstallations(
+  userId: string,
+  repositoryIds: number[],
+) {
+  const uniqueRepositoryIds = Array.from(new Set(repositoryIds));
+  if (uniqueRepositoryIds.length === 0) return;
+
+  const supabase = createAdminClient();
+  const { data: links, error: linksError } = await supabase
+    .from("github_installation_repositories")
+    .select("github_installation_id, github_repository_id")
+    .eq("user_id", userId)
+    .in("github_repository_id", uniqueRepositoryIds);
+  if (linksError) throw new Error("Repository installation lookup failed while suspending access");
+
+  const installationIds = Array.from(new Set((links ?? []).map((link) => Number(link.github_installation_id))));
+  const { data: activeInstallations, error: installationsError } = installationIds.length
+    ? await supabase
+      .from("github_installations")
+      .select("github_installation_id")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .in("github_installation_id", installationIds)
+    : { data: [], error: null };
+  if (installationsError) throw new Error("Active installation lookup failed while suspending access");
+
+  const activeInstallationIds = new Set((activeInstallations ?? []).map((installation) =>
+    Number(installation.github_installation_id),
+  ));
+  const stillCoveredRepositoryIds = new Set((links ?? [])
+    .filter((link) => activeInstallationIds.has(Number(link.github_installation_id)))
+    .map((link) => Number(link.github_repository_id)));
+  const repositoryIdsToDeactivate = uniqueRepositoryIds.filter((repositoryId) =>
+    !stillCoveredRepositoryIds.has(repositoryId),
+  );
+  if (repositoryIdsToDeactivate.length === 0) return;
+
+  const { error: repositoryError } = await supabase
+    .from("repositories")
+    .update({ is_active: false, github_access_status: "disconnected" })
+    .eq("user_id", userId)
+    .in("github_repository_id", repositoryIdsToDeactivate);
+  if (repositoryError) throw new Error("Repository access could not be suspended");
+}
+
+export async function requireGitHubRepositoryReverification(userId: string, installationId: number) {
+  const admin = createAdminClient();
+  const { data: links, error: linksError } = await admin
+    .from("github_installation_repositories")
+    .select("github_repository_id")
+    .eq("user_id", userId)
+    .eq("github_installation_id", installationId);
+  if (linksError) throw new Error("Installation repository lookup failed while refreshing permissions");
+
+  const repositoryIds = Array.from(new Set((links ?? []).map((link) => Number(link.github_repository_id))));
+  if (repositoryIds.length === 0) return;
+
+  const { error: repositoryError } = await admin
+    .from("repositories")
+    .update({
+      is_active: false,
+      github_access_status: "requires_attention",
+      github_verified_at: null,
+    })
+    .eq("user_id", userId)
+    .in("github_repository_id", repositoryIds);
+  if (repositoryError) throw new Error("Repository verification state could not be refreshed");
 }
 
 export async function markGitHubInstallationDeleted(userId: string, installationId: number): Promise<GitHubInstallationRecord | null> {
@@ -246,14 +439,14 @@ export async function markGitHubInstallationDeleted(userId: string, installation
 export async function syncInstallationRepositories(userId: string, installationId: number) {
   const installation = await getGitHubInstallationForUser(userId, installationId);
 
-  if (!installation || installation.status === "deleted") {
+  if (!installation || installation.status !== "active") {
     return {
       ok: false,
       userId,
       installationId,
       repositoriesSynced: 0,
       pullRequestsSynced: 0,
-      reason: installation ? "installation_deleted" : "installation_not_found",
+      reason: installation ? `installation_${installation.status}` : "installation_not_found",
     };
   }
 
@@ -275,7 +468,7 @@ export async function syncInstallationRepositories(userId: string, installationI
       contributors: [],
     }));
 
-    const result = await syncRepositoryCatalog(userId, repositories, []);
+    const result = await syncRepositoryCatalog(userId, repositories, [], { useAdmin: true });
     await syncInstallationRepositoryLinks(userId, installationId, repositories.map((repository) => ({ id: Number(repository.id), fullName: repository.fullName })));
 
     return {
@@ -312,17 +505,36 @@ export async function syncInstallationRepositoryLinks(
     .maybeSingle();
   if (!installationRow) throw new Error("GitHub installation row was not found for repository association");
 
-  await admin.from("github_installation_repositories").delete().eq("github_installation_id", installationId);
-  if (repositories.length === 0) return;
+  const { data: existingLinks, error: existingLinksError } = await admin
+    .from("github_installation_repositories")
+    .select("github_repository_id")
+    .eq("github_installation_id", installationId);
+  if (existingLinksError) throw new Error("Existing installation repository lookup failed");
+  const nextRepositoryIds = new Set(repositories.map((repository) => Number(repository.id)));
+  const removedRepositoryIds = (existingLinks ?? [])
+    .map((repository) => Number(repository.github_repository_id))
+    .filter((repositoryId) => !nextRepositoryIds.has(repositoryId));
 
-  const { error } = await admin.from("github_installation_repositories").insert(repositories.map((repository) => ({
-    installation_id: installationRow.id,
-    user_id: userId,
-    github_installation_id: installationId,
-    github_repository_id: repository.id,
-    repository_full_name: repository.fullName,
-  })));
-  if (error) throw new Error(`GitHub installation repository association failed: ${error.message}`);
+  const { error: deleteError } = await admin
+    .from("github_installation_repositories")
+    .delete()
+    .eq("github_installation_id", installationId);
+  if (deleteError) throw new Error(`GitHub installation repository reset failed: ${deleteError.message}`);
+
+  if (repositories.length > 0) {
+    const { error } = await admin.from("github_installation_repositories").insert(repositories.map((repository) => ({
+      installation_id: installationRow.id,
+      user_id: userId,
+      github_installation_id: installationId,
+      github_repository_id: repository.id,
+      repository_full_name: repository.fullName,
+    })));
+    if (error) throw new Error(`GitHub installation repository association failed: ${error.message}`);
+  }
+
+  if (removedRepositoryIds.length > 0) {
+    await deactivateRepositoriesWithoutActiveInstallations(userId, removedRepositoryIds);
+  }
 }
 
 export async function completeGitHubAppInstallationForUser(input: {

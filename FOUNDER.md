@@ -1,7 +1,5 @@
 # Surface — Founder Context & Engineering Constitution
 
-Version: 1.0
-
 ---
 
 # 1. Project Identity

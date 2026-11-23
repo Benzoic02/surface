@@ -42,7 +42,10 @@ export async function loadReportPageData({
     return { ok: false, status: 400, error: "invalid_report_route" };
   }
 
-  const integrationResult = await getAuthenticatedGitHubIntegration();
+  const integrationResult = await getAuthenticatedGitHubIntegration({
+    requireInstallation: true,
+    repositoryFullName: `${normalizedOwner}/${normalizedRepository}`,
+  });
   if (!integrationResult.ok) {
     const authenticationFailure = integrationResult.reason === "unauthenticated" || integrationResult.reason === "no_token";
     return {
