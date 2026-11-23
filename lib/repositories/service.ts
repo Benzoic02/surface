@@ -2,6 +2,9 @@ import "server-only";
 
 import { githubJson, type AuthenticatedGitHubIntegration } from "@/lib/github/service";
 import type { GitHubRepositoryResponse, SurfaceRepository, SurfaceRepositoryContributor } from "@/lib/github/types";
+import { mapWithConcurrency } from "@/lib/github/map-with-concurrency";
+
+const REPOSITORY_CONTRIBUTOR_CONCURRENCY = 8;
 
 function normalizeRepository(repository: GitHubRepositoryResponse): SurfaceRepository {
   const [fallbackOwner = ""] = repository.full_name.split("/");
@@ -49,6 +52,7 @@ async function getRepositoryContributors(
 
 export async function getRepositories(
   integration: AuthenticatedGitHubIntegration,
+  options: { includeContributors?: boolean } = {},
 ): Promise<SurfaceRepository[]> {
   const response = await githubJson<GitHubRepositoryResponse[] | { repositories?: GitHubRepositoryResponse[] }>(
     integration,
@@ -62,16 +66,14 @@ export async function getRepositories(
     throw new Error("GitHub returned an invalid repository response");
   }
 
-  const results = await Promise.all(
-    repositories.map(async (repository) => {
-      const normalized = normalizeRepository(repository);
+  return mapWithConcurrency(repositories, REPOSITORY_CONTRIBUTOR_CONCURRENCY, async (repository) => {
+    const normalized = normalizeRepository(repository);
+    if (options.includeContributors) {
       const contributors = await getRepositoryContributors(integration, repository);
       if (contributors.length > 0) {
         normalized.contributors = contributors;
       }
-      return normalized;
-    }),
-  );
-
-  return results;
+    }
+    return normalized;
+  });
 }

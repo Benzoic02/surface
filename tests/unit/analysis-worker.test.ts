@@ -48,16 +48,6 @@ describe("analysis worker", () => {
       updated_at: new Date().toISOString(),
     };
 
-    const updateChain = {
-      eq: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          select: vi.fn(() => ({
-            single: vi.fn().mockResolvedValue({ data: updateResult, error: null }),
-          })),
-        })),
-      })),
-    };
-
     const chain = {
       select: vi.fn(() => chain),
       eq: vi.fn(() => chain),
@@ -65,9 +55,10 @@ describe("analysis worker", () => {
       order: vi.fn(() => chain),
       limit: vi.fn(() => chain),
       lt: vi.fn(() => chain),
-      update: vi.fn(() => updateChain),
-      maybeSingle: vi.fn().mockResolvedValue({ data: queuedRow, error: null }),
-      single: vi.fn().mockResolvedValue({ data: updateResult, error: null }),
+      update: vi.fn(() => chain),
+      maybeSingle: vi.fn()
+        .mockResolvedValueOnce({ data: queuedRow, error: null })
+        .mockResolvedValueOnce({ data: updateResult, error: null }),
     };
 
     const supabase = {
@@ -81,6 +72,41 @@ describe("analysis worker", () => {
     expect(claimed).not.toBeNull();
     expect(claimed?.status).toBe("running");
     expect(claimed?.attempt_count).toBe(1);
+    expect(chain.eq).toHaveBeenCalledWith("status", "queued");
+    expect(chain.update).toHaveBeenCalledWith(expect.objectContaining({ status: "running", attempt_count: 1 }));
+  });
+
+  it("does not claim a job another worker already claimed", async () => {
+    const job = createAnalysisJob({
+      user_id: "user-1",
+      repository_id: "repo-1",
+      pull_request_id: "pr-1",
+      trigger_type: "pr_opened",
+      head_sha: "abc123",
+      base_sha: "def456",
+    });
+    const queuedRow = {
+      ...job,
+      status: "queued",
+      attempt_count: 0,
+      max_attempts: 3,
+      created_at: job.requested_at,
+      updated_at: job.requested_at,
+    };
+    const chain = {
+      select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      order: vi.fn(() => chain),
+      limit: vi.fn(() => chain),
+      update: vi.fn(() => chain),
+      maybeSingle: vi.fn()
+        .mockResolvedValueOnce({ data: queuedRow, error: null })
+        .mockResolvedValueOnce({ data: null, error: null }),
+    };
+    mockedCreateAdminClient.mockReturnValue({ from: vi.fn(() => chain) } as never);
+
+    await expect(claimNextQueuedAnalysisJob("worker-2")).resolves.toBeNull();
+    expect(chain.eq).toHaveBeenCalledWith("status", "queued");
   });
 
   it("recovers expired running jobs back to queued", async () => {

@@ -21,9 +21,6 @@ export async function GET() {
     ? await supabase.auth.getUserIdentities()
     : { data: { identities: [] as Array<{ provider?: string }> }, error: null };
 
-  const { cookies } = await import("next/headers");
-  const cookieNames = typeof cookies === "function" ? Object.keys(cookies()) : [];
-
   return NextResponse.json({
     browserSessionDetected: Boolean(session),
     serverUserDetected: Boolean(user),

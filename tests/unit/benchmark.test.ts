@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSyntheticBenchmarkCases,
   buildBenchmarkReport,
@@ -247,7 +247,7 @@ describe("Surface benchmark harness", () => {
       ok: false,
       status: 403,
       headers: {
-        get: (key: string) => null,
+        get: () => null,
       },
       clone: () => ({ json: async () => ({ message: "API rate limit exceeded" }) }),
     }) as typeof fetch;

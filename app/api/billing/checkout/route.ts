@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
-import { getPriceId, getPlanDefinition, type BillingInterval, type BillingPlan } from "@/lib/billing/plans";
+import { getPriceId, getPlanDefinition } from "@/lib/billing/plans";
 import { getStripe } from "@/lib/billing/stripe";
 import { createClient } from "@/lib/supabase/server";
 

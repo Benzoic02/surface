@@ -202,11 +202,6 @@ export default function Sidebar() {
     // The sidebar state is persisted locally so collapsed mode stays collapsed.
   };
 
-  const handleToggleSidebar = () => {
-    const nextMode = sidebarMode === "expanded" ? "collapsed" : "expanded";
-    setSidebarMode(nextMode);
-  };
-
   const handleSidebarMouseEnter = () => {
     if (sidebarMode === "hover") {
       setIsHoveringSidebar(true);

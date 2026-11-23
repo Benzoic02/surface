@@ -251,7 +251,7 @@ export function classifyDocumentationChange(
 ): DocumentationClassification | null {
   if (!isDocumentationPath(file.path)) return null;
 
-  const { added, deleted, all } = changedLines(file.patch);
+  const { added, deleted } = changedLines(file.patch);
   const content = `${added.join("\n")}\n${deleted.join("\n")}`;
   const relatedFiles = relatedImplementationFiles(content, changedFiles);
   const signals: string[] = [];

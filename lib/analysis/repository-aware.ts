@@ -1,4 +1,4 @@
-import type { SurfaceAnalysisFile, SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
+import type { SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
 
 export type RepositoryPathClassification =
   | "authentication"

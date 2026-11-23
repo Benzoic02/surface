@@ -1,7 +1,6 @@
 "use client";
 
 import type { GroupedSearchResults, RankedSearchHit, RecentSearchItem } from "@/lib/search/types";
-import { SEARCHABLE_PAGES } from "@/lib/search/pages";
 import { SearchEmptyState } from "./SearchEmptyState";
 import { SearchResultItem } from "./SearchResultItem";
 

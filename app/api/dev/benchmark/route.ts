@@ -17,10 +17,6 @@ import {
 } from "@/lib/analysis/benchmark";
 import type { ReviewDecisionLevel } from "@/lib/analysis/review-decision";
 
-type BenchmarkRequest = {
-  pullRequests?: BenchmarkManifestEntry[];
-};
-
 function invalidRequest(message: string) {
   return NextResponse.json({ error: "invalid_request", message }, { status: 400 });
 }

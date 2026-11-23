@@ -6,9 +6,9 @@ import { analyzePullRequestIntelligence } from "@/lib/analysis/pipeline";
 import { getPullRequestAnalysisContext } from "@/lib/pull-requests/context";
 import { type AuthenticatedGitHubIntegration } from "@/lib/github/service";
 import {
+  claimQueuedAnalysisJob as claimQueuedJob,
   getAnalysisJob,
   getAnalysisJobByIdempotencyKey,
-  transitionAnalysisJob,
   updateAnalysisJob,
 } from "@/lib/analysis/analysis-jobs-repository";
 import {
@@ -63,13 +63,15 @@ export async function claimNextQueuedAnalysisJob(workerId: string): Promise<Anal
     updated_at: data.updated_at,
   } as AnalysisJob;
 
-  const claimed = await transitionAnalysisJob({
+  const claimed = await claimQueuedJob({
     job,
-    to: "running",
     userId: job.user_id,
     timestamp: new Date().toISOString(),
-    useAdminDatabase: true,
   });
+
+  if (!claimed) {
+    return null;
+  }
 
   return {
     ...claimed,
@@ -232,12 +234,10 @@ export async function getAnalysisJobForExecution(jobId: string, userId: string):
 export async function claimAnalysisJob(jobId: string, userId: string): Promise<AnalysisJob | null> {
   const job = await getAnalysisJobForExecution(jobId, userId);
   if (!job || job.status !== "queued") return job;
-  return transitionAnalysisJob({
+  return claimQueuedJob({
     job,
-    to: "running",
     userId,
     timestamp: new Date().toISOString(),
-    useAdminDatabase: true,
   });
 }
 

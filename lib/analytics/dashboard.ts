@@ -16,6 +16,24 @@ export type AnalyticsRecordLike = {
   summary?: string | null;
 };
 
+export function filterAnalyticsRecords<T extends AnalyticsRecordLike>(
+  records: readonly T[],
+  rangeDays?: number,
+  asOf = Date.now(),
+): T[] {
+  const validRecords = (records ?? []).filter((record) => record && typeof record.repositoryFullName === "string");
+
+  if (!Number.isFinite(rangeDays) || !rangeDays || rangeDays <= 0) {
+    return validRecords;
+  }
+
+  const rangeStart = asOf - rangeDays * 24 * 60 * 60 * 1000;
+  return validRecords.filter((record) => {
+    const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN;
+    return Number.isFinite(updatedAt) && updatedAt >= rangeStart && updatedAt <= asOf;
+  });
+}
+
 export type AnalyticsSummary = {
   totalAnalyzed: number;
   priorityCount: number;
@@ -46,14 +64,14 @@ export function decisionFor(findings: AnalyticsFindingLike[]): DecisionLevel {
 
 export function aggregateAnalyticsData(
   records: AnalyticsRecordLike[],
-  options: { rangeDays?: number } = {},
+  options: { rangeDays?: number; asOf?: number } = {},
 ): AnalyticsSummary {
   const decisionCounts: Record<DecisionLevel, number> = { must_review: 0, review: 0, skim: 0, ignore: 0 };
   const repoMap = new Map<string, { prs: number; attention: number; mustReview: number; scores: number[]; }>();
   const hotspotMap = new Map<string, { label: string; count: number; repository: string; delta: number }>();
   const domainMap = new Map<string, number>();
 
-  const validRecords = (records ?? []).filter((record) => record && typeof record.repositoryFullName === "string");
+  const validRecords = filterAnalyticsRecords(records, options.rangeDays, options.asOf);
   const totalAnalyzed = validRecords.length;
 
   for (const record of validRecords) {

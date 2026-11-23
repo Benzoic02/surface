@@ -23,7 +23,7 @@ const context = (files: Array<{ path: string; additions: number; deletions: numb
   ...overrides,
 });
 
-const makeDecision = (files: Array<{ path: string; additions: number; deletions: number; patch: string | null; status: string; previousFilename?: string | null; isBinary?: boolean }>, validationOverrides: Partial<SurfacePullRequestAnalysisInput["repository"]> = {}) => {
+const makeDecision = (files: Array<{ path: string; additions: number; deletions: number; patch: string | null; status: string; previousFilename?: string | null; isBinary?: boolean }>) => {
   const input = context(files, { completeness: { complete: true, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 } } as never);
   const assessment = buildSurfaceAttentionResult(input, {
     build: { status: "unknown" },

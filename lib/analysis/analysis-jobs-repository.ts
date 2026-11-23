@@ -304,6 +304,40 @@ export async function updateAnalysisJob({
   return normalizeAnalysisJobRow(data as AnalysisJobRow);
 }
 
+export async function claimQueuedAnalysisJob({
+  job,
+  userId,
+  timestamp = new Date().toISOString(),
+}: {
+  job: AnalysisJob;
+  userId: string;
+  timestamp?: string;
+}): Promise<AnalysisJob | null> {
+  const next = transitionAnalysisJobStatus(job, "running", timestamp);
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("analysis_jobs")
+    .update({
+      status: next.status,
+      started_at: next.started_at,
+      attempt_count: Number(job.attempt_count ?? 0) + 1,
+      last_error_code: sanitizeErrorCode(next.error_code),
+      last_error_safe: sanitizeErrorMessage(next.error_message_safe),
+      updated_at: timestamp,
+    })
+    .eq("id", job.id)
+    .eq("user_id", userId)
+    .eq("status", "queued")
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`analysis job claim failed: ${error.message}`);
+  }
+
+  return data ? normalizeAnalysisJobRow(data as AnalysisJobRow) : null;
+}
+
 export async function transitionAnalysisJob({
   job,
   to,

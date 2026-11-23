@@ -19,7 +19,7 @@ async function resolveGitHubAppName() {
   return app.slug?.trim() || app.name?.trim() || null;
 }
 
-export async function GET(_request?: Request) {
+export async function GET() {
   let appName: string | null = null;
   try {
     appName = await resolveGitHubAppName();

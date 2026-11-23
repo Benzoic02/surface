@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import AppShell from "@/components/layout/AppShell";
-import { aggregateAnalyticsData, type DecisionLevel } from "@/lib/analytics/dashboard";
+import { aggregateAnalyticsData, filterAnalyticsRecords, type DecisionLevel } from "@/lib/analytics/dashboard";
 import type { SurfaceRepository } from "@/lib/github/types";
 
 export type AnalyticsUser = {
@@ -156,10 +156,14 @@ export default function AnalyticsContent({
 }) {
   const [range, setRange] = useState("30d");
 
-  const visibleRecords = useMemo(() => data.records, [data.records]);
+  const rangeDays = Number.parseInt(range, 10);
+  const visibleRecords = useMemo(
+    () => filterAnalyticsRecords(data.records, rangeDays),
+    [data.records, rangeDays],
+  );
 
   const summary = useMemo(
-    () => aggregateAnalyticsData(visibleRecords, { rangeDays: 30 }),
+    () => aggregateAnalyticsData(visibleRecords),
     [visibleRecords],
   );
 

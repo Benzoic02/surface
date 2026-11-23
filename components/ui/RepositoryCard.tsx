@@ -6,7 +6,6 @@ interface RepositoryCardProps {
   description: string | null;
   isPrivate: boolean;
   updatedAt: string;
-  url: string;
   openPullRequests: number;
 }
 
@@ -16,7 +15,6 @@ export default function RepositoryCard({
   description,
   isPrivate,
   updatedAt,
-  url,
   openPullRequests,
 }: RepositoryCardProps) {
   return (

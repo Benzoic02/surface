@@ -12,7 +12,7 @@ import type { SurfaceAnalysisResult } from "@/lib/analysis/types";
 import type { AuthenticatedGitHubData } from "@/lib/github/catalog";
 import type { DashboardProjection } from "@/lib/dashboard/projection";
 import { buildReportHref } from "@/lib/github/report-href";
-import { ChevronLeft, ChevronRight, ExternalLink, GitPullRequest } from "lucide-react";
+import { ChevronLeft, ChevronRight, GitPullRequest } from "lucide-react";
 
 function getMetadataValue(metadata: Record<string, unknown> | null | undefined, keys: string[]) {
   if (!metadata) {
@@ -113,36 +113,6 @@ function StatCard({ icon: Icon, label, value, detail, tone = "teal" }: {
       <p className="mt-4 text-[2rem] font-semibold leading-none text-content-primary">{value}</p>
       {detail ? <p className="mt-auto pt-4 text-small text-content-muted">{detail}</p> : null}
     </div>
-  );
-}
-
-function AttentionRowCard({ item }: { item: AuthenticatedGitHubData["pullRequests"][number] }) {
-  return (
-    <article className="overflow-hidden rounded-[4px] border border-border bg-bg-secondary p-5 shadow-card">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3 text-caption uppercase tracking-[0.18em] text-content-muted">
-            <span>PR #{item.number}</span>
-            <span>{item.repositoryFullName}</span>
-            <span>{item.state}</span>
-          </div>
-          <h3 className="mt-4 text-xl font-semibold text-content-primary">{item.title}</h3>
-          <p className="mt-3 text-small text-content-secondary">by {item.author ?? "Unknown author"}</p>
-        </div>
-
-        <div className="flex flex-col items-start gap-3 sm:items-end">
-          <span className="rounded-[4px] border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-small text-amber-400">
-            Not analyzed
-          </span>
-          <div className="text-right text-xs text-content-muted">
-            <p>Updated {new Date(item.updatedAt).toLocaleDateString("en-US", { timeZone: "UTC" })}</p>
-            <a href={buildReportHref(item)} className="mt-2 inline-flex items-center gap-1 text-teal hover:underline">
-              Open report <ExternalLink size={13} />
-            </a>
-          </div>
-        </div>
-      </div>
-    </article>
   );
 }
 
@@ -499,7 +469,11 @@ export default function DashboardContent({
             ) : visibleRepositories.map((repo) => (
               <RepositoryCard
                 key={repo.id}
-                {...repo}
+                name={repo.name}
+                owner={repo.owner}
+                description={repo.description}
+                isPrivate={repo.isPrivate}
+                updatedAt={repo.updatedAt}
                 openPullRequests={data.pullRequests.filter((item) => item.repositoryFullName === repo.fullName && item.state === "open").length}
               />
             ))}

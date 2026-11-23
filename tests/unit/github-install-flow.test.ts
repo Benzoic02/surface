@@ -41,7 +41,7 @@ describe("GitHub App installation flow", () => {
 
   it("redirects the Connect GitHub action to the configured GitHub App installation page", async () => {
     const { GET } = await import("@/app/api/github/install/route");
-    const response = await GET(new Request("http://localhost/api/github/install"));
+    const response = await GET();
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("https://github.com/apps/surface-ai/installations/new");

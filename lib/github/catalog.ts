@@ -67,10 +67,11 @@ function mapPullRequests(items: SurfacePullRequest[]): SearchPullRequest[] {
 
 async function fetchGitHubData(
   integration: AuthenticatedGitHubIntegration,
+  options: { includeContributors?: boolean } = {},
 ): Promise<AuthenticatedGitHubData> {
   const githubLogin = integration.githubLogin ?? (await getCurrentGitHubUser(integration)).login;
   const [repositories, pullRequests] = await Promise.all([
-    getRepositories(integration),
+    getRepositories(integration, options),
     getPullRequests(integration, githubLogin),
   ]);
 
@@ -90,7 +91,9 @@ async function fetchGitHubData(
   };
 }
 
-export async function getAuthenticatedGitHubData(): Promise<
+export async function getAuthenticatedGitHubData(
+  options: { includeContributors?: boolean } = {},
+): Promise<
   | { ok: true; data: AuthenticatedGitHubData }
   | { ok: false; status: 401 | 500; data: AuthenticatedGitHubData }
 > {
@@ -113,7 +116,7 @@ export async function getAuthenticatedGitHubData(): Promise<
   }
 
   try {
-    const data = await fetchGitHubData(integrationResult.integration);
+    const data = await fetchGitHubData(integrationResult.integration, options);
     return { ok: true, data };
   } catch (error) {
     if (isGitHubAuthenticationError(error)) {

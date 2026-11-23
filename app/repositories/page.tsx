@@ -16,7 +16,7 @@ export default async function RepositoriesPage({
     redirect("/login");
   }
 
-  const result = await getAuthenticatedGitHubData();
+  const result = await getAuthenticatedGitHubData({ includeContributors: true });
   if (!result.ok && result.status === 401) {
     redirect("/login?reason=github_reauth");
   }

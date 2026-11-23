@@ -82,6 +82,33 @@ describe("GitHub data services", () => {
     await expect(getRepositories(integration)).rejects.toThrow("invalid repository response");
   });
 
+  it("fetches contributor details only when requested", async () => {
+    const repositories = [{
+      id: 101,
+      name: "surface",
+      full_name: "benzoic/surface",
+      description: null,
+      private: false,
+      default_branch: "main",
+      html_url: "https://github.com/benzoic/surface",
+      updated_at: "2026-08-23T10:00:00Z",
+      open_issues_count: 0,
+      language: "TypeScript",
+      owner: { login: "benzoic" },
+    }];
+    mockedGithubJson.mockImplementation(async (_integration, url) => (
+      url.includes("/contributors?")
+        ? [{ login: "octocat", avatar_url: null }]
+        : repositories
+    ) as never);
+
+    await getRepositories(integration);
+    expect(mockedGithubJson).toHaveBeenCalledTimes(1);
+
+    await getRepositories(integration, { includeContributors: true });
+    expect(mockedGithubJson).toHaveBeenCalledTimes(3);
+  });
+
   it("normalizes multiple pull requests into SurfacePullRequest values", async () => {
     mockedGithubJson.mockResolvedValue({
       items: [

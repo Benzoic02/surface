@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateAnalyticsData, decisionFor } from "@/lib/analytics/dashboard";
+import { aggregateAnalyticsData, decisionFor, filterAnalyticsRecords } from "@/lib/analytics/dashboard";
 
 describe("analytics aggregation", () => {
   it("maps review findings to a human decision tier", () => {
@@ -42,7 +42,10 @@ describe("analytics aggregation", () => {
       },
     ] as never[];
 
-    const summary = aggregateAnalyticsData(records, { rangeDays: 30 });
+    const summary = aggregateAnalyticsData(records, {
+      rangeDays: 30,
+      asOf: Date.parse("2026-09-01T00:00:00.000Z"),
+    });
 
     expect(summary.totalAnalyzed).toBe(3);
     expect(summary.priorityCount).toBe(1);
@@ -53,5 +56,18 @@ describe("analytics aggregation", () => {
     expect(summary.decisionCounts.ignore).toBe(1);
     expect(summary.repoBreakdown[0]?.repositoryFullName).toBe("acme/api");
     expect(summary.hotspots[0]?.label).toBe("src/auth.ts");
+  });
+
+  it("filters analytics by the selected time range and excludes unknown dates", () => {
+    const asOf = Date.parse("2026-11-23T00:00:00.000Z");
+    const records = [
+      { repositoryFullName: "acme/api", number: 1, title: "Recent", updatedAt: "2026-11-20T00:00:00.000Z" },
+      { repositoryFullName: "acme/api", number: 2, title: "Old", updatedAt: "2026-09-01T00:00:00.000Z" },
+      { repositoryFullName: "acme/api", number: 3, title: "Unknown" },
+    ];
+
+    expect(filterAnalyticsRecords(records, 7, asOf).map((record) => record.title)).toEqual(["Recent"]);
+    expect(filterAnalyticsRecords(records, 90, asOf).map((record) => record.title)).toEqual(["Recent", "Old"]);
+    expect(aggregateAnalyticsData(records, { rangeDays: 7, asOf }).totalAnalyzed).toBe(1);
   });
 });

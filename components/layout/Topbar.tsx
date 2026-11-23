@@ -57,7 +57,7 @@ export default function Topbar({
     }
 
     setSigningOut(false);
-  }, [router]);
+  }, [closeAccountMenu, router]);
 
   useEffect(() => {
     if (!accountMenuOpen) return;

@@ -15,7 +15,6 @@ export type AuthenticatedUser = {
 };
 
 export function resolveDisplayName(user: Pick<User, "email" | "user_metadata">, profileDisplayName: string | null | undefined) {
-  const metadata = (user.user_metadata as Record<string, unknown> | null) ?? null;
   const profileName = typeof profileDisplayName === "string" && profileDisplayName.trim().length > 0 ? profileDisplayName.trim() : null;
   const username =
     getMetadataValue(user, ["user_name", "login", "preferred_username", "username"]) ??

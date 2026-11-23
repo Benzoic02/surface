@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SurfaceRepository } from "@/lib/github/types";
 import { REPOSITORY_CONTEXT_COOKIE, REPOSITORY_CONTEXT_PARAM } from "@/lib/repositories/context-constants";
 import { beginSurfaceLoadingTransition } from "@/components/layout/SurfaceLoadingTransition";
@@ -24,14 +24,31 @@ export default function RepositoryContextSwitcher({
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function closeMenu() {
+  const closeMenu = useCallback(() => {
     setMenuClosing(true);
     window.setTimeout(() => {
       setOpen(false);
       setMenuVisible(false);
       setMenuClosing(false);
     }, 200);
-  }
+  }, []);
+
+  const selectRepository = useCallback((repository: SurfaceRepository | null) => {
+    const params = new URLSearchParams(window.location.search);
+    if (repository) {
+      params.set(REPOSITORY_CONTEXT_PARAM, repository.fullName);
+      document.cookie = `${REPOSITORY_CONTEXT_COOKIE}=${encodeURIComponent(repository.fullName)}; path=/; max-age=31536000; samesite=lax`;
+    } else {
+      params.delete(REPOSITORY_CONTEXT_PARAM);
+      document.cookie = `${REPOSITORY_CONTEXT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    }
+
+    const queryString = params.toString();
+    beginSurfaceLoadingTransition(queryString ? `${pathname}?${queryString}` : pathname);
+    router.push(queryString ? `${pathname}?${queryString}` : pathname);
+    closeMenu();
+    setQuery("");
+  }, [closeMenu, pathname, router]);
 
   const options = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -73,7 +90,7 @@ export default function RepositoryContextSwitcher({
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [highlightedIndex, open, options]);
+  }, [closeMenu, highlightedIndex, open, options, selectRepository]);
 
   useEffect(() => {
     if (open) {
@@ -83,23 +100,6 @@ export default function RepositoryContextSwitcher({
       });
     }
   }, [open]);
-
-  function selectRepository(repository: SurfaceRepository | null) {
-    const params = new URLSearchParams(window.location.search);
-    if (repository) {
-      params.set(REPOSITORY_CONTEXT_PARAM, repository.fullName);
-      document.cookie = `${REPOSITORY_CONTEXT_COOKIE}=${encodeURIComponent(repository.fullName)}; path=/; max-age=31536000; samesite=lax`;
-    } else {
-      params.delete(REPOSITORY_CONTEXT_PARAM);
-      document.cookie = `${REPOSITORY_CONTEXT_COOKIE}=; path=/; max-age=0; samesite=lax`;
-    }
-
-    const queryString = params.toString();
-    beginSurfaceLoadingTransition(queryString ? `${pathname}?${queryString}` : pathname);
-    router.push(queryString ? `${pathname}?${queryString}` : pathname);
-    closeMenu();
-    setQuery("");
-  }
 
   const selectedLabel = selectedRepository
     ? `${selectedRepository.owner} > ${selectedRepository.name}`

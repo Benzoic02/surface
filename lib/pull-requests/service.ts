@@ -10,10 +10,12 @@ import type {
   SurfacePullRequest,
   SurfacePullRequestDetails,
 } from "@/lib/github/types";
+import { mapWithConcurrency } from "@/lib/github/map-with-concurrency";
 
 export const PULL_REQUEST_FILES_PER_PAGE = 100;
 export const MAX_PULL_REQUEST_FILE_PAGES = 10;
 export const MAX_PULL_REQUEST_FILES = PULL_REQUEST_FILES_PER_PAGE * MAX_PULL_REQUEST_FILE_PAGES;
+const PULL_REQUEST_DETAIL_CONCURRENCY = 8;
 
 function repositoryFromUrl(repositoryUrl: string) {
   const marker = "/repos/";
@@ -67,7 +69,7 @@ export async function getPullRequests(
     .filter((item) => Boolean(item.pull_request))
     .map((item) => ({ item, pullRequest: normalizePullRequest(item) }));
 
-  const hydrated = await Promise.all(pullRequests.map(async ({ item, pullRequest }) => {
+  return mapWithConcurrency(pullRequests, PULL_REQUEST_DETAIL_CONCURRENCY, async ({ item, pullRequest }) => {
     const detailsUrl = item.pull_request?.url;
     if (!detailsUrl) return pullRequest;
 
@@ -77,9 +79,7 @@ export async function getPullRequests(
     } catch {
       return pullRequest;
     }
-  }));
-
-  return hydrated;
+  });
 }
 
 function normalizePullRequestDetails(

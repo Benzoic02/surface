@@ -1,5 +1,5 @@
 import type { SurfaceAnalysisFile, SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/context";
-import { ATTENTION_TAXONOMY, AttentionCategory, AttentionPriority, PRIORITY_BASE_POINTS, PRIORITY_RANK } from "./attention-taxonomy";
+import { ATTENTION_TAXONOMY, AttentionCategory, AttentionPriority, PRIORITY_RANK } from "./attention-taxonomy";
 import { buildChangeUnits, type ChangeUnit } from "./change-units";
 import {
   assessBlastRadius,
@@ -155,10 +155,10 @@ export function calculateAttentionScore(fileRisk: FileClassification, contextSig
 export function rankChangedFiles(context: SurfacePullRequestAnalysisInput): RankedAttentionFiles {
   const hasTestChanges = context.changedFiles.some((file) => TEST_PATH.test(file.path));
   const contextSignals = { hasTestChanges, contextComplete: context.completeness.complete, filesTruncated: context.completeness.filesTruncated, patchesTruncated: context.completeness.patchesTruncated };
-  const files = context.changedFiles.map((file, index) => {
+  const files = context.changedFiles.map((file) => {
     const classification = classifyChangedFile(file, context);
-    return { ...file, classification, attention: calculateAttentionScore(classification, contextSignals, file), index };
-  }).sort((left, right) => right.attention.score - left.attention.score || PRIORITY_RANK[right.attention.priority] - PRIORITY_RANK[left.attention.priority] || left.path.localeCompare(right.path) || left.index - right.index).map(({ index: _index, ...file }) => file);
+    return { ...file, classification, attention: calculateAttentionScore(classification, contextSignals, file) };
+  }).sort((left, right) => right.attention.score - left.attention.score || PRIORITY_RANK[right.attention.priority] - PRIORITY_RANK[left.attention.priority] || left.path.localeCompare(right.path));
   return { files, summary: { totalFiles: files.length, highAttentionFiles: files.filter((file) => file.attention.priority === "high" || file.attention.priority === "critical").length, mediumAttentionFiles: files.filter((file) => file.attention.priority === "medium").length, lowAttentionFiles: files.filter((file) => file.attention.priority === "low").length } };
 }
 
