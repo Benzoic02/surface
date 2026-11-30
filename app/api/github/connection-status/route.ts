@@ -31,7 +31,7 @@ export async function GET() {
   const surfaceSynced = (accessibleRows ?? []).filter((row) => syncedIds.has(String(row.github_repository_id))).length;
 
   const { data: lastWebhook } = installationId
-    ? await admin.from("github_webhook_deliveries").select("received_at, event_type, delivery_id, status, error_message").eq("installation_id", installationId).order("received_at", { ascending: false }).limit(1).maybeSingle()
+    ? await admin.from("github_webhook_deliveries").select("received_at, event_type, delivery_id, status, error_code, error_message, attempt_count, max_attempts, started_at, next_attempt_at, failed_at, processed_at").eq("installation_id", installationId).order("received_at", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
   const { data: lastJob } = await admin
     .from("analysis_jobs")
@@ -70,6 +70,13 @@ export async function GET() {
       lastEventType: lastWebhook?.event_type ?? null,
       lastDeliveryId: lastWebhook?.delivery_id ?? null,
       lastProcessingStatus: lastWebhook?.status ?? null,
+      lastAttemptCount: lastWebhook?.attempt_count ?? 0,
+      maxAttempts: lastWebhook?.max_attempts ?? null,
+      lastStartedAt: lastWebhook?.started_at ?? null,
+      nextAttemptAt: lastWebhook?.next_attempt_at ?? null,
+      failedAt: lastWebhook?.failed_at ?? null,
+      processedAt: lastWebhook?.processed_at ?? null,
+      lastFailureCode: lastWebhook?.error_code ?? null,
       lastFailureReason: lastWebhook?.error_message ?? null,
     },
     analysis: {

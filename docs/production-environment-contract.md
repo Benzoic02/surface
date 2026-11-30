@@ -35,7 +35,9 @@ Statuses in this document describe code requirements, not the current production
 - The `/` route redirects directly to `/login` rather than performing remote Supabase user and profile lookups. The login page restores an existing browser session and then routes signed-in users to `/dashboard`.
 - GitHub App setup callback: `/api/github/setup`. Configure the canonical HTTPS URL as the GitHub App's Setup URL and enable redirect on update; updates for an installation already owned by the signed-in Surface user synchronize access, verify and activate selected repositories within plan limits, and return to `/dashboard`. Failed verification or plan-limit conflicts return to repository onboarding; first-time installs continue through repository verification.
 - GitHub webhook: `/api/github/webhook`.
-- Worker: `/api/dev/analysis-worker`, authenticated with a bearer token.
+- Verified GitHub deliveries are stored with their payload in `github_webhook_deliveries` before `/api/github/webhook` acknowledges them. The `/api/dev/analysis-worker` cron claims delivery rows using a database lease before processing; expired leases are reclaimed, transient failures are retried, and terminal failures retain their payload for replay.
+- Worker: `/api/dev/analysis-worker`, authenticated with a bearer token. It processes one webhook delivery and one analysis job per invocation.
+- Failed webhook deliveries can be requeued with `POST /api/dev/github-webhook-replay` using the worker bearer token and JSON body `{"deliveryId":"<GitHub delivery ID>"}`. Replayed deliveries are processed by the next worker invocation.
 - The repository declares a Vercel cron for the worker in `vercel.json`; that declaration does not prove a Hostinger scheduler exists or supplies the bearer token.
 - No Vercel-only environment variable or `VERCEL_*` reference was found in application code.
 - The diagnostic route is admin-gated and reports statuses only. It never returns secret values, tokens, private keys, cookies, authorization headers, or webhook signatures.

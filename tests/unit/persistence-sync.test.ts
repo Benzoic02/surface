@@ -65,6 +65,27 @@ describe("persistence synchronization", () => {
     expect(repositoryQuery.upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "user-a", github_repository_id: 123 }), { onConflict: "user_id, github_repository_id" });
   });
 
+  it("updates an existing repository with its canonical GitHub ID", async () => {
+    const existingQuery = query({ id: "repo-1", full_name: repository.fullName });
+    const repositoryQuery = query({ id: "repo-1", full_name: repository.fullName });
+    mockClient.from.mockReturnValueOnce(existingQuery).mockReturnValueOnce(repositoryQuery);
+
+    await syncRepository("user-a", repository);
+
+    expect(repositoryQuery.update).toHaveBeenCalledWith(expect.objectContaining({
+      github_repository_id: 123,
+      full_name: repository.fullName,
+    }));
+    expect(repositoryQuery.upsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects owner/repo strings instead of deriving a repository ID", async () => {
+    const invalidRepository = { ...repository, id: repository.fullName };
+
+    await expect(syncRepository("user-a", invalidRepository)).rejects.toThrow("GitHub repository ID must be a positive numeric ID");
+    expect(mockClient.from).not.toHaveBeenCalled();
+  });
+
   it("upserts PRs and files through the persisted repository", async () => {
     const pullRequestQuery = query({ id: "pr-1" });
     const fileQuery = query(null);

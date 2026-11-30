@@ -42,6 +42,7 @@ const integration = { userId: "user-42", providerToken: "server-token" };
 const pullRequest: SurfacePullRequestDetails = {
   id: "pr-5",
   number: 5,
+  githubRepositoryId: 123,
   title: "feat: add GitHub authentication foundation",
   body: "body",
   repositoryOwner: "Benzoic02",
@@ -123,6 +124,11 @@ describe("report page data loader", () => {
       requireInstallation: true,
       repositoryFullName: "Benzoic02/surface",
     });
+    const { syncRepository } = await import("@/lib/persistence/sync");
+    expect(syncRepository).toHaveBeenCalledWith("user-42", expect.objectContaining({
+      id: "123",
+      fullName: "Benzoic02/surface",
+    }));
   });
 
   it("keeps the report available when report persistence fails", async () => {

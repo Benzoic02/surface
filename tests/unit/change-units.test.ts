@@ -11,7 +11,7 @@ import type { SurfaceAnalysisFile, SurfacePullRequestAnalysisInput } from "@/lib
 
 const fixtureContext = (files: SurfaceAnalysisFile[], complete = true): SurfacePullRequestAnalysisInput => ({
   repository: { owner: "acme", name: "app", fullName: "acme/app" },
-  pullRequest: { id: "pr-1", number: 7, title: "Change units", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-08-27T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z", closedAt: null, url: "https://example.test/pr/7", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
+  pullRequest: { id: "pr-1", number: 7, githubRepositoryId: 123, title: "Change units", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-08-27T00:00:00Z", updatedAt: "2026-08-27T00:00:00Z", closedAt: null, url: "https://example.test/pr/7", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
   changedFiles: files,
   commits: null,
   completeness: { complete, filesTruncated: false, patchesTruncated: false, filesOmitted: 0 },

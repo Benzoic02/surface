@@ -21,6 +21,7 @@ function pullRequestFixture(): SurfacePullRequestDetails {
   return {
     id: "501",
     number: 7,
+    githubRepositoryId: 123,
     title: "Add review context",
     body: "PR description",
     repositoryOwner: "benzoic",
@@ -97,7 +98,7 @@ describe("individual GitHub pull request retrieval", () => {
       closed_at: null,
       merged_at: null,
       labels: [{ name: "analysis" }],
-      base: { ref: "main", sha: "base-sha" },
+      base: { ref: "main", sha: "base-sha", repo: { id: 123 } },
       head: { ref: "feature/context", sha: "head-sha" },
       additions: 12,
       deletions: 3,
@@ -113,6 +114,24 @@ describe("individual GitHub pull request retrieval", () => {
       integration,
       "https://api.github.com/repos/benzoic/surface/pulls/7",
     );
+  });
+
+  it("rejects PR details without a canonical numeric GitHub repository ID", async () => {
+    mockedGithubJson.mockResolvedValue({
+      id: 501,
+      number: 7,
+      title: "Add review context",
+      state: "open",
+      html_url: "https://github.com/benzoic/surface/pull/7",
+      created_at: "2026-08-20T10:00:00Z",
+      updated_at: "2026-08-23T10:00:00Z",
+      closed_at: null,
+      labels: [],
+      base: { ref: "main", sha: "base-sha" },
+    });
+
+    await expect(getPullRequest(integration, "benzoic", "surface", 7))
+      .rejects.toThrow("GitHub returned an invalid pull request repository ID");
   });
 
   it("propagates a missing PR/API failure safely", async () => {
@@ -283,7 +302,7 @@ describe("bounded Surface pull request context", () => {
         closed_at: "2026-08-23T10:00:00Z",
         merged_at: null,
         labels: [],
-        base: { ref: "main", sha: "base-sha" },
+        base: { ref: "main", sha: "base-sha", repo: { id: 123 } },
         head: { ref: "feature/17", sha: "head-sha" },
         additions: 309,
         deletions: 47,

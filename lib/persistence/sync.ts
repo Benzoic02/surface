@@ -19,17 +19,17 @@ type SyncFile = {
   patchTruncated?: boolean;
 };
 
-function repositoryExternalId(repository: SurfaceRepository) {
-  const numericId = Number(repository.id);
-  if (Number.isSafeInteger(numericId) && numericId > 0) {
-    return numericId;
+function parseGitHubRepositoryId(repositoryId: string) {
+  if (!/^[1-9]\d*$/.test(repositoryId)) {
+    throw new Error("GitHub repository ID must be a positive numeric ID");
   }
 
-  let hash = 2166136261;
-  for (const character of repository.fullName) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  const numericId = Number(repositoryId);
+  if (!Number.isSafeInteger(numericId)) {
+    throw new Error("GitHub repository ID must be a positive numeric ID");
   }
-  return (hash >>> 0) + 1_000_000_000;
+
+  return numericId;
 }
 
 function pullRequestRecord(userId: string, repositoryId: string, pullRequest: SurfacePullRequest | SurfacePullRequestDetails) {
@@ -70,10 +70,11 @@ function pullRequestRecord(userId: string, repositoryId: string, pullRequest: Su
 }
 
 export async function syncRepository(userId: string, repository: SurfaceRepository, options?: { useAdmin?: boolean }): Promise<PersistedRepository> {
+  const githubRepositoryId = parseGitHubRepositoryId(repository.id);
   const supabase = options?.useAdmin ? createAdminClient() : await createClient();
   const record = buildRepositoryRecord({
       userId,
-      githubRepositoryId: repositoryExternalId(repository),
+      githubRepositoryId,
       owner: repository.owner,
       name: repository.name,
       fullName: repository.fullName,

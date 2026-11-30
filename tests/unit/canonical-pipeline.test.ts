@@ -142,7 +142,7 @@ describe("canonical intelligence pipeline", () => {
     mockedFiles.mockResolvedValue({ files: context.changedFiles, pagination: { pagesFetched: 1, filesFetched: 2, truncated: false } } as never);
     mockedContext.mockReturnValue(context as never);
     mockedAnalyze.mockResolvedValue({ ok: true, analysis: { pullRequest: { id: "pr-1" }, repository: context.repository, provider: "legacy", model: "legacy", analyzedAt: "2026-08-27T00:00:00Z", status: "completed", context: context.completeness, summary: "legacy", findings: [] } } as never);
-    mockedSave.mockResolvedValue({ ok: true, pullRequestId: "pr-id", analysisId: "analysis-id" } as never);
+    mockedSave.mockResolvedValue({ ok: true, repositoryId: "repo-db-id", pullRequestId: "pr-db-id", analysisId: "analysis-id" } as never);
     mockedAssessmentBuilder.mockReturnValue(assessment as never);
     mockedReviewDecision.mockReturnValue({ prDecision: { overallDecision: "must_review", overallScore: 88, confidence: 0.9, mustReviewCount: 1, reviewCount: 0, skimCount: 0, ignoreCount: 0, topAttentionItems: [], compressedSummary: "", dominantRiskFactors: ["authentication"], dominantMitigatingFactors: ["passing_validation"], uncertainty: [], validationState: "passed" }, unitDecisions: [], rankedDecisions: [] } as never);
     mockedReasoning.mockResolvedValue({ executiveSummary: "Auth guard changed.", attentionNarrative: "Session validation changed.", keyRisks: ["authentication"], importantRelationships: [], recommendedReviewOrder: [{ order: 1, filePath: "src/auth/session.ts", reason: "auth gate" }], confidence: "high_confidence", uncertainty: [], findings: [] } as never);
@@ -169,6 +169,7 @@ describe("canonical intelligence pipeline", () => {
       confidence: 0.9,
     });
     expect(result.analysis.reasoning).toEqual(expect.objectContaining({ confidence: "high_confidence" }));
+    expect(result.job).toMatchObject({ repository_id: "repo-db-id", pull_request_id: "pr-db-id" });
     expect(result.analysis.findings).toEqual(expect.arrayContaining([
       expect.objectContaining({ filePath: "src/auth/session.ts" }),
     ]));

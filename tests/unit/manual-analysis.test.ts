@@ -21,7 +21,7 @@ describe("analyzeManualPullRequest", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedContext.mockResolvedValue(context);
-    mockedPipeline.mockResolvedValue({ ok: true, analysis: { status: "completed" } as never, persisted: { ok: true, analysisId: "run-1", pullRequestId: "pr-1" }, job: {} as never });
+    mockedPipeline.mockResolvedValue({ ok: true, analysis: { status: "completed" } as never, persisted: { ok: true, analysisId: "run-1", pullRequestId: "pr-1", repositoryId: "repo-1" }, job: {} as never });
   });
 
   it("passes the exact normalized context to the canonical pipeline", async () => {
