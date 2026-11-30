@@ -10,7 +10,7 @@ import type { SurfacePullRequestAnalysisInput } from "@/lib/pull-requests/contex
 
 const context = (files: Array<{ path: string; additions: number; deletions: number; patch: string | null; status: string; previousFilename?: string | null; isBinary?: boolean }>): SurfacePullRequestAnalysisInput => ({
   repository: { owner: "acme", name: "app", fullName: "acme/app" },
-  pullRequest: { id: "pr-1", number: 7, title: "Auth boundary update", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-08-27", updatedAt: "2026-08-27", closedAt: null, url: "https://example.test/pr/7", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
+  pullRequest: { id: "pr-1", number: 7, githubRepositoryId: 123, title: "Auth boundary update", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-08-27", updatedAt: "2026-08-27", closedAt: null, url: "https://example.test/pr/7", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
   changedFiles: files.map((file) => ({
     path: file.path,
     status: file.status,

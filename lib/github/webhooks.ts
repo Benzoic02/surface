@@ -37,8 +37,18 @@ export type NormalizedGitHubEvent = {
 export type SavedWebhookDelivery = {
   accepted: boolean;
   deliveryId?: string;
-  status: "received" | "duplicate" | "processed" | "failed";
+  status: "queued" | "duplicate" | "processed" | "processing" | "failed";
   jobId?: string | null;
+};
+
+export type GitHubWebhookDelivery = {
+  id: string;
+  delivery_id: string;
+  event_type: string;
+  payload: unknown;
+  attempt_count: number;
+  max_attempts: number;
+  claim_token: string;
 };
 
 export function verifyGitHubWebhookSignature(rawBody: string | Buffer, signature: string | null | undefined, secret: string): boolean {
@@ -103,7 +113,7 @@ export function normalizeGitHubEvent(eventType: string, payload: unknown, delive
 }
 
 export async function saveGitHubWebhookDelivery(input: {
-  deliveryId?: string | null;
+  deliveryId: string;
   eventType: string;
   action?: string | null;
   installationId?: number | null;
@@ -114,66 +124,191 @@ export async function saveGitHubWebhookDelivery(input: {
   baseSha?: string | null;
   payload: unknown;
 }): Promise<SavedWebhookDelivery> {
-  if (!input.deliveryId) {
-    return { accepted: true, status: "received" };
+  if (!input.deliveryId.trim()) {
+    throw new Error("GitHub webhook delivery ID is required");
   }
 
-  try {
-    const supabase = createAdminClient();
-    const payloadHash = createHash("sha256").update(JSON.stringify(input.payload)).digest("hex");
-    const existing = await supabase
-      .from("github_webhook_deliveries")
-      .select("id")
-      .eq("delivery_id", input.deliveryId)
-      .maybeSingle();
+  const supabase = createAdminClient();
+  const payloadJson = JSON.stringify(input.payload);
+  const payloadHash = createHash("sha256").update(payloadJson ?? "null").digest("hex");
+  const inserted = await supabase
+    .from("github_webhook_deliveries")
+    .insert([{
+      delivery_id: input.deliveryId,
+      event_type: input.eventType,
+      action: input.action ?? null,
+      installation_id: input.installationId ?? null,
+      repository_id: input.repositoryId ?? null,
+      repository_full_name: input.repositoryFullName ?? null,
+      pull_request_number: input.pullRequestNumber ?? null,
+      head_sha: input.headSha ?? null,
+      base_sha: input.baseSha ?? null,
+      payload_sha256: payloadHash,
+      payload: input.payload,
+      status: "queued",
+      attempt_count: 0,
+      max_attempts: 8,
+      next_attempt_at: new Date().toISOString(),
+    }])
+    .select("delivery_id, status")
+    .maybeSingle();
 
-    if (existing.error) {
-      if (existing.error.code === "42P01") {
-        return { accepted: true, deliveryId: input.deliveryId, status: "received" };
-      }
-      return { accepted: false, deliveryId: input.deliveryId, status: "failed" };
-    }
+  if (!inserted.error && inserted.data) {
+    return { accepted: true, deliveryId: input.deliveryId, status: "queued" };
+  }
 
-    if (existing.data) {
-      return { accepted: false, deliveryId: input.deliveryId, status: "duplicate" };
-    }
+  if (inserted.error?.code !== "23505") {
+    throw new Error(`GitHub webhook delivery persistence failed: ${inserted.error?.message ?? "no row returned"}`);
+  }
 
-    const { error } = await supabase
-      .from("github_webhook_deliveries")
-      .insert([{
-        delivery_id: input.deliveryId,
-        event_type: input.eventType,
-        action: input.action ?? null,
-        installation_id: input.installationId ?? null,
-        repository_id: input.repositoryId ?? null,
-        repository_full_name: input.repositoryFullName ?? null,
-        pull_request_number: input.pullRequestNumber ?? null,
-        head_sha: input.headSha ?? null,
-        base_sha: input.baseSha ?? null,
-        payload_sha256: payloadHash,
-        status: "received",
-      }]);
+  const existing = await supabase
+    .from("github_webhook_deliveries")
+    .select("status")
+    .eq("delivery_id", input.deliveryId)
+    .maybeSingle();
+  if (existing.error || !existing.data) {
+    throw new Error(`GitHub webhook duplicate lookup failed: ${existing.error?.message ?? "no row returned"}`);
+  }
 
-    if (error) {
-      if (error.code === "23505") {
-        return { accepted: false, deliveryId: input.deliveryId, status: "duplicate" };
-      }
-      return { accepted: false, deliveryId: input.deliveryId, status: "failed" };
-    }
+  return {
+    accepted: false,
+    deliveryId: input.deliveryId,
+    status: existing.data.status,
+  };
+}
 
-    return { accepted: true, deliveryId: input.deliveryId, status: "received" };
-  } catch {
-    return { accepted: true, deliveryId: input.deliveryId, status: "received" };
+export async function replayGitHubWebhookDelivery(deliveryId: string): Promise<void> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("github_webhook_deliveries")
+    .update({
+      status: "queued",
+      attempt_count: 0,
+      next_attempt_at: new Date().toISOString(),
+      lease_expires_at: null,
+      claim_token: null,
+      failed_at: null,
+      processed_at: null,
+    })
+    .eq("delivery_id", deliveryId)
+    .eq("status", "failed")
+    .not("payload", "is", null)
+    .select("delivery_id")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`GitHub webhook replay request failed: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error("Webhook delivery was not found or is not replayable");
   }
 }
 
-export async function updateGitHubWebhookDelivery(deliveryId: string | undefined, status: "processed" | "failed", errorCode?: string | null, jobId?: string | null) {
-  if (!deliveryId) return;
+function safeWebhookError(error: unknown) {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return message
+    .replace(/gh[pousr]_[A-Za-z0-9_]+/gi, "[REDACTED_GITHUB_TOKEN]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 1000);
+}
+
+function safeWebhookErrorCode(error: unknown) {
+  const name = error instanceof Error ? error.name : "";
+  const code = name.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 64);
+  return code && code !== "ERROR" ? code : "WEBHOOK_PROCESSING_FAILED";
+}
+
+function webhookRetryDelaySeconds(attemptCount: number) {
+  return Math.min(60 * 60, 2 ** Math.min(attemptCount, 11));
+}
+
+export type ProcessWebhookDeliveryResult =
+  | { status: "idle" }
+  | { status: "processed"; deliveryId: string; jobId: string | null }
+  | { status: "retry_scheduled" | "failed" | "lease_lost"; deliveryId: string; attemptCount: number; nextAttemptAt?: string };
+
+export async function processNextGitHubWebhookDelivery(options: {
+  handleEvent?: typeof handleGitHubWebhookEvent;
+  leaseSeconds?: number;
+} = {}): Promise<ProcessWebhookDeliveryResult> {
   const supabase = createAdminClient();
-  await supabase
-    .from("github_webhook_deliveries")
-    .update({ status, error_message: errorCode ?? null, analysis_job_id: jobId ?? null, processed_at: new Date().toISOString() })
-    .eq("delivery_id", deliveryId);
+  const { data, error } = await supabase.rpc("claim_next_github_webhook_delivery", {
+    p_lease_seconds: options.leaseSeconds ?? 300,
+  });
+  if (error) {
+    throw new Error(`GitHub webhook delivery claim failed: ${error.message}`);
+  }
+
+  const delivery = (Array.isArray(data) ? data[0] : data) as GitHubWebhookDelivery | null;
+  if (!delivery) return { status: "idle" };
+
+  try {
+    if (delivery.payload == null) {
+      throw new Error("Webhook delivery payload is unavailable");
+    }
+
+    const event = normalizeGitHubEvent(delivery.event_type, delivery.payload, delivery.delivery_id);
+    const handled = await (options.handleEvent ?? handleGitHubWebhookEvent)(event);
+    const { data: completed, error: completionError } = await supabase
+      .from("github_webhook_deliveries")
+      .update({
+        status: "processed",
+        processed_at: new Date().toISOString(),
+        failed_at: null,
+        lease_expires_at: null,
+        claim_token: null,
+        error_code: null,
+        error_message: null,
+        analysis_job_id: handled.jobId ?? null,
+      })
+      .eq("id", delivery.id)
+      .eq("claim_token", delivery.claim_token)
+      .eq("status", "processing")
+      .select("delivery_id")
+      .maybeSingle();
+
+    if (completionError) {
+      throw new Error(`GitHub webhook completion update failed: ${completionError.message}`);
+    }
+    if (!completed) {
+      return { status: "lease_lost", deliveryId: delivery.delivery_id, attemptCount: delivery.attempt_count };
+    }
+
+    return { status: "processed", deliveryId: delivery.delivery_id, jobId: handled.jobId ?? null };
+  } catch (processingError) {
+    const retry = delivery.attempt_count < delivery.max_attempts;
+    const nextAttemptAt = retry
+      ? new Date(Date.now() + webhookRetryDelaySeconds(delivery.attempt_count) * 1000).toISOString()
+      : null;
+    const { data: updated, error: updateError } = await supabase
+      .from("github_webhook_deliveries")
+      .update({
+        status: retry ? "queued" : "failed",
+        next_attempt_at: nextAttemptAt,
+        failed_at: retry ? null : new Date().toISOString(),
+        lease_expires_at: null,
+        claim_token: null,
+        error_code: safeWebhookErrorCode(processingError),
+        error_message: safeWebhookError(processingError),
+      })
+      .eq("id", delivery.id)
+      .eq("claim_token", delivery.claim_token)
+      .eq("status", "processing")
+      .select("delivery_id")
+      .maybeSingle();
+
+    if (updateError) {
+      throw new Error(`GitHub webhook failure update failed: ${updateError.message}`);
+    }
+    if (!updated) {
+      return { status: "lease_lost", deliveryId: delivery.delivery_id, attemptCount: delivery.attempt_count };
+    }
+
+    return retry
+      ? { status: "retry_scheduled", deliveryId: delivery.delivery_id, attemptCount: delivery.attempt_count, nextAttemptAt: nextAttemptAt! }
+      : { status: "failed", deliveryId: delivery.delivery_id, attemptCount: delivery.attempt_count };
+  }
 }
 
 const ANALYSIS_ACTIONS = new Map([

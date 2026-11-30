@@ -14,6 +14,7 @@ function contextFixture(overrides: Partial<SurfacePullRequestAnalysisInput> = {}
     pullRequest: {
       id: "pr-1",
       number: 42,
+      githubRepositoryId: 123,
       title: "Protect session refresh",
       body: "Updates session handling.",
       repositoryOwner: "benzoic",

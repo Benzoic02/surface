@@ -37,6 +37,7 @@ export type SurfacePullRequest = {
 };
 
 export type SurfacePullRequestDetails = SurfacePullRequest & {
+  githubRepositoryId: number;
   body: string | null;
   merged: boolean | null;
   baseBranch: string | null;
@@ -108,7 +109,7 @@ export type GitHubPullRequestResponse = {
   closed_at: string | null;
   merged_at: string | null;
   labels: Array<{ name: string }>;
-  base: { ref: string; sha: string } | null;
+  base: { ref: string; sha: string; repo?: { id: number } | null } | null;
   head: { ref: string; sha: string } | null;
   additions: number;
   deletions: number;

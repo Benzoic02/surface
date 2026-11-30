@@ -9,6 +9,21 @@ import * as githubInstallations from "@/lib/github/installations";
 vi.mock("@/lib/supabase/server", () => ({
   createAdminClient: vi.fn(),
 }));
+vi.mock("@/lib/billing/entitlements", () => ({
+  getBillingSnapshot: vi.fn().mockResolvedValue({ plan: "free" }),
+}));
+vi.mock("@/lib/billing/plans", () => ({
+  getPlanDefinition: vi.fn().mockReturnValue({ repositoryLimit: null }),
+}));
+vi.mock("@/lib/github/installations", () => ({
+  createGitHubAppInstallationAccessToken: vi.fn().mockResolvedValue({ token: "installation-token" }),
+}));
+vi.mock("@/lib/pull-requests/context", () => ({
+  getPullRequestAnalysisContext: vi.fn().mockResolvedValue({}),
+}));
+vi.mock("@/lib/analysis/pipeline", () => ({
+  analyzePullRequestIntelligence: vi.fn().mockResolvedValue({ ok: true, persisted: { ok: true, analysisId: "analysis-run-1" } }),
+}));
 
 const mockedCreateAdminClient = vi.mocked(createAdminClient);
 
@@ -184,6 +199,66 @@ describe("analysis worker", () => {
       updates: expect.objectContaining({ status: "cancelled", error_code: "REPOSITORY_INACTIVE" }),
     }));
     expect(createToken).not.toHaveBeenCalled();
+  });
+
+  it("uses the canonical GitHub repository ID for installation lookup and worker access", async () => {
+    const job = createAnalysisJob({
+      user_id: "user-1",
+      repository_id: "repo-db-1",
+      pull_request_id: "pr-db-1",
+      trigger_type: "pr_opened",
+      status: "running",
+      head_sha: "head-sha",
+      max_attempts: 3,
+    });
+    const canonicalRepository = {
+      owner: "octocat",
+      name: "surface",
+      github_repository_id: 123,
+      is_active: true,
+      github_access_status: "connected",
+      github_verified_at: "2026-08-26T00:00:00Z",
+    };
+    const queries: Record<string, Array<{ eq: ReturnType<typeof vi.fn> }>> = {};
+    let repositoryQueryCount = 0;
+    const makeQuery = (table: string) => {
+      let selectedColumns = "";
+      const query = {
+        select: vi.fn((columns: string) => {
+          selectedColumns = columns;
+          if (table === "repositories") repositoryQueryCount += 1;
+          return query;
+        }),
+        eq: vi.fn(() => query),
+        not: vi.fn(() => query),
+        in: vi.fn(() => query),
+        maybeSingle: vi.fn(async () => {
+          if (table === "pull_requests") return { data: { number: 7, repository_id: "repo-db-1" }, error: null };
+          if (table === "repositories" && selectedColumns.startsWith("owner")) return { data: canonicalRepository, error: null };
+          if (table === "repositories" && selectedColumns === "id") return { data: { id: "repo-db-1" }, error: null };
+          if (table === "github_installation_repositories") return { data: { github_installation_id: 42 }, error: null };
+          return { data: null, error: null };
+        }),
+        then(resolve: (result: { data: unknown[]; error: null }) => unknown) {
+          const data = table === "repositories"
+            ? [{ github_repository_id: 123 }]
+            : [{ github_installation_id: 42, github_account_login: "octocat", permissions: { pull_requests: "read" } }];
+          return Promise.resolve({ data, error: null }).then(resolve);
+        },
+      };
+      queries[table] = queries[table] ?? [];
+      queries[table].push(query);
+      return query;
+    };
+    mockedCreateAdminClient.mockReturnValue({ from: vi.fn((table: string) => makeQuery(table)) } as never);
+    vi.spyOn(analysisJobsRepository, "updateAnalysisJob").mockResolvedValue({ ...job, status: "completed" });
+
+    const result = await executeAnalysisJob(job);
+
+    expect(result).toMatchObject({ ok: true, job: { status: "completed" } });
+    expect(queries.github_installation_repositories?.[0].eq).toHaveBeenCalledWith("github_repository_id", 123);
+    expect(githubInstallations.createGitHubAppInstallationAccessToken).toHaveBeenCalledWith(42, [123]);
+    expect(repositoryQueryCount).toBe(3);
   });
 
 });

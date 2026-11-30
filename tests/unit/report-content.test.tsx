@@ -9,6 +9,7 @@ describe("report content attention summary", () => {
       pullRequest: {
         id: "pr-1",
         number: 42,
+        githubRepositoryId: 123,
         title: "Auth hardening",
         body: "Auth logic change",
         repositoryOwner: "acme",
@@ -41,6 +42,7 @@ describe("report content attention summary", () => {
         pullRequest: {
           id: "pr-1",
           number: 42,
+          githubRepositoryId: 123,
           title: "Auth hardening",
           body: "Auth logic change",
           repositoryOwner: "acme",
@@ -103,6 +105,7 @@ describe("report content attention summary", () => {
           pullRequest: {
             id: "pr-1",
             number: 42,
+            githubRepositoryId: 123,
             title: "Auth hardening",
             body: "Auth logic change",
             repositoryOwner: "acme",
@@ -131,6 +134,7 @@ describe("report content attention summary", () => {
             pullRequest: {
               id: "pr-1",
               number: 42,
+              githubRepositoryId: 123,
               title: "Auth hardening",
               body: "Auth logic change",
               repositoryOwner: "acme",

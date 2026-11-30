@@ -5,7 +5,7 @@ import type { SurfaceChangedFile } from "@/lib/github/types";
 
 const context = (files: SurfaceChangedFile[], complete = true): SurfacePullRequestAnalysisInput => ({
   repository: { owner: "acme", name: "app", fullName: "acme/app" },
-  pullRequest: { id: "1", number: 9, title: "Mixed change", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", closedAt: null, url: "https://example.test/pr/9", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
+  pullRequest: { id: "1", number: 9, githubRepositoryId: 123, title: "Mixed change", body: null, repositoryOwner: "acme", repositoryName: "app", repositoryFullName: "acme/app", author: "dev", state: "open", isDraft: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", closedAt: null, url: "https://example.test/pr/9", labels: [], merged: false, baseBranch: "main", headBranch: "feature", baseSha: "base", headSha: "head", additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: files.reduce((sum, file) => sum + file.deletions, 0), changedFiles: files.length },
   changedFiles: files.map((file) => ({ ...file, patchTruncated: false, patchOmitted: file.patch === null })),
   commits: null,
   completeness: { complete, filesTruncated: false, patchesTruncated: !complete, filesOmitted: 0 },

@@ -1,17 +1,15 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 import {
-  handleGitHubWebhookEvent,
   normalizeGitHubEvent,
   saveGitHubWebhookDelivery,
-  updateGitHubWebhookDelivery,
   verifyGitHubWebhookSignature,
 } from "@/lib/github/webhooks";
 
 export async function POST(request: Request) {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
   const eventType = request.headers.get("x-github-event") ?? "";
-  const deliveryId = request.headers.get("x-github-delivery") ?? undefined;
+  const deliveryId = request.headers.get("x-github-delivery")?.trim() || undefined;
   const signature = request.headers.get("x-hub-signature-256");
 
   if (!secret) {
@@ -20,6 +18,10 @@ export async function POST(request: Request) {
 
   if (!eventType) {
     return NextResponse.json({ error: "missing_event_type" }, { status: 400 });
+  }
+
+  if (!deliveryId) {
+    return NextResponse.json({ error: "missing_delivery_id" }, { status: 400 });
   }
 
   const rawBody = await request.text();
@@ -35,31 +37,31 @@ export async function POST(request: Request) {
   }
 
   const normalized = normalizeGitHubEvent(eventType, payload, deliveryId);
-  const deliveryResult = await saveGitHubWebhookDelivery({
-    deliveryId,
-    eventType,
-    action: normalized.action ?? null,
-    installationId: normalized.installationId ?? null,
-    repositoryId: normalized.repositoryId ?? null,
-    repositoryFullName: normalized.repositoryFullName ?? null,
-    pullRequestNumber: normalized.pullRequestNumber ?? null,
-    headSha: normalized.headSha ?? null,
-    baseSha: normalized.baseSha ?? null,
-    payload,
-  });
-
-  if (!deliveryResult.accepted) {
-    return NextResponse.json({ status: "duplicate", eventType, deliveryId }, { status: 202 });
+  let deliveryResult;
+  try {
+    deliveryResult = await saveGitHubWebhookDelivery({
+      deliveryId,
+      eventType,
+      action: normalized.action ?? null,
+      installationId: normalized.installationId ?? null,
+      repositoryId: normalized.repositoryId ?? null,
+      repositoryFullName: normalized.repositoryFullName ?? null,
+      pullRequestNumber: normalized.pullRequestNumber ?? null,
+      headSha: normalized.headSha ?? null,
+      baseSha: normalized.baseSha ?? null,
+      payload,
+    });
+  } catch (error) {
+    console.error("GitHub webhook delivery could not be durably stored", {
+      deliveryId,
+      error: error instanceof Error ? error.message : "unknown_error",
+    });
+    return NextResponse.json({ error: "webhook_persistence_unavailable" }, { status: 503 });
   }
 
-  after(async () => {
-    try {
-      const handled = await handleGitHubWebhookEvent(normalized);
-      await updateGitHubWebhookDelivery(deliveryId, "processed", null, handled.jobId);
-    } catch {
-      await updateGitHubWebhookDelivery(deliveryId, "failed", "WEBHOOK_PROCESSING_FAILED");
-    }
-  });
+  if (!deliveryResult.accepted) {
+    return NextResponse.json({ status: deliveryResult.status, eventType, deliveryId }, { status: 202 });
+  }
 
-  return NextResponse.json({ status: "accepted", eventType, deliveryId }, { status: 202 });
+  return NextResponse.json({ status: deliveryResult.status, eventType, deliveryId }, { status: 202 });
 }

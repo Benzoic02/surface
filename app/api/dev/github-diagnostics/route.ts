@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const { data: accessibleRows } = installation ? await admin.from("github_installation_repositories").select("github_repository_id, repository_full_name").eq("github_installation_id", installation.github_installation_id) : { data: [] };
   const { data: syncedRows } = await admin.from("repositories").select("github_repository_id, full_name").eq("user_id", userId);
   const syncedIds = new Set((syncedRows ?? []).map((row) => String(row.github_repository_id)));
-  const { data: lastWebhook } = installation ? await admin.from("github_webhook_deliveries").select("delivery_id, event_type, status, error_message, received_at, processed_at, analysis_job_id").eq("installation_id", installation.github_installation_id).order("received_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
+  const { data: lastWebhook } = installation ? await admin.from("github_webhook_deliveries").select("delivery_id, event_type, status, error_code, error_message, received_at, processed_at, started_at, next_attempt_at, failed_at, attempt_count, max_attempts, analysis_job_id").eq("installation_id", installation.github_installation_id).order("received_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
   const { data: lastJob } = await admin.from("analysis_jobs").select("id, status, head_sha, attempt_count, created_at, completed_at, analysis_run_id, pull_requests(number, repository_id), repositories(full_name)").eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: lastCompleted } = await admin.from("analysis_runs").select("id, status, head_sha, completed_at, pull_requests(number, repository_id), repositories(full_name)").eq("user_id", userId).eq("status", "completed").order("completed_at", { ascending: false }).limit(1).maybeSingle();
 
@@ -61,8 +61,14 @@ export async function GET(request: Request) {
     synced_repository_count: syncedRows?.length ?? 0,
     webhook_last_received: lastWebhook?.received_at ?? null,
     webhook_last_processed: lastWebhook?.processed_at ?? null,
+    webhook_last_started: lastWebhook?.started_at ?? null,
+    webhook_next_attempt_at: lastWebhook?.next_attempt_at ?? null,
+    webhook_failed_at: lastWebhook?.failed_at ?? null,
+    webhook_attempt_count: lastWebhook?.attempt_count ?? 0,
+    webhook_max_attempts: lastWebhook?.max_attempts ?? null,
     last_webhook_delivery_id: lastWebhook?.delivery_id ?? null,
     last_webhook_event: lastWebhook?.event_type ?? null,
+    last_webhook_error_code: lastWebhook?.error_code ?? null,
     last_webhook_error: lastWebhook?.error_message ?? null,
     last_job: lastJob ? { id: lastJob.id, status: lastJob.status, head_sha: lastJob.head_sha, attempt_count: lastJob.attempt_count, created_at: lastJob.created_at, completed_at: lastJob.completed_at, analysis_run_id: lastJob.analysis_run_id } : null,
     last_completed_analysis: lastCompleted ? { id: lastCompleted.id, status: lastCompleted.status, head_sha: lastCompleted.head_sha, completed_at: lastCompleted.completed_at } : null,

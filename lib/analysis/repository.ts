@@ -94,6 +94,7 @@ function canonicalAssessmentToLegacyResult(result: SurfaceAttentionAssessment & 
 
 export type PersistedAnalysisResult = {
   ok: true;
+  repositoryId: string;
   pullRequestId: string;
   analysisId: string;
 };
@@ -126,7 +127,7 @@ export async function saveAnalysisResult({
     const canonicalResult = result as SurfaceAttentionAssessment & { compressedSurface?: SurfaceAttentionAssessment["compressedSurface"] };
     const normalizedResult = "pullRequest" in result && "repository" in result && "context" in result && "findings" in result ? result as SurfaceAnalysisResult : canonicalAssessmentToLegacyResult(canonicalResult as SurfaceAttentionAssessment & { provider?: string; model?: string; analyzedAt?: string; status?: "completed"; summary?: string; findings?: SurfaceAnalysisResult["findings"]; });
     const repository = await syncRepository(userId, {
-      id: pullRequest.repositoryFullName,
+      id: String(pullRequest.githubRepositoryId),
       owner: pullRequest.repositoryOwner,
       name: pullRequest.repositoryName,
       fullName: pullRequest.repositoryFullName,
@@ -236,6 +237,7 @@ export async function saveAnalysisResult({
 
     return {
       ok: true,
+      repositoryId: repository.id,
       pullRequestId,
       analysisId: analysisRunInsert.data.id,
     };

@@ -70,7 +70,7 @@ export async function loadReportPageData({
     );
     try {
       const repository = await syncRepository(integrationResult.integration.userId, {
-        id: pullRequest.repositoryFullName,
+        id: String(pullRequest.githubRepositoryId),
         owner: pullRequest.repositoryOwner,
         name: pullRequest.repositoryName,
         fullName: pullRequest.repositoryFullName,

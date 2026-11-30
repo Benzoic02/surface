@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     ? await getLatestAnalysisForPullRequest({ userId: userData.user.id, repositoryFullName, pullRequestNumber: input.number })
     : null;
   const { data: latestDelivery } = installationId
-    ? await admin.from("github_webhook_deliveries").select("delivery_id, status, error_message, analysis_job_id, received_at, processed_at").eq("installation_id", installationId).eq("repository_full_name", repositoryFullName).eq("pull_request_number", input.number).order("received_at", { ascending: false }).limit(1).maybeSingle()
+    ? await admin.from("github_webhook_deliveries").select("delivery_id, status, error_code, error_message, analysis_job_id, received_at, processed_at, started_at, next_attempt_at, failed_at, attempt_count, max_attempts").eq("installation_id", installationId).eq("repository_full_name", repositoryFullName).eq("pull_request_number", input.number).order("received_at", { ascending: false }).limit(1).maybeSingle()
     : { data: null };
 
   const checks: Array<[string, boolean, string]> = [
@@ -152,9 +152,15 @@ export async function POST(request: Request) {
     webhook: latestDelivery ? {
       delivery_id: latestDelivery.delivery_id,
       status: latestDelivery.status,
+      error_code: latestDelivery.error_code,
       failure_reason: latestDelivery.error_message,
       analysis_job_id: latestDelivery.analysis_job_id,
       received_at: latestDelivery.received_at,
+      started_at: latestDelivery.started_at,
+      next_attempt_at: latestDelivery.next_attempt_at,
+      failed_at: latestDelivery.failed_at,
+      attempt_count: latestDelivery.attempt_count,
+      max_attempts: latestDelivery.max_attempts,
       processed_at: latestDelivery.processed_at,
     } : null,
   });

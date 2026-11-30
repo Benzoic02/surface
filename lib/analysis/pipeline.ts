@@ -224,17 +224,6 @@ export async function analyzePullRequestIntelligence(
     }
     const analysis = buildCanonicalAnalysis(assessment, reviewDecision, reasoning);
 
-    const job = createAnalysisJob({
-      user_id: userId,
-      repository_id: `${repositoryOwner}/${repositoryName}`,
-      pull_request_id: pullRequest.id,
-      trigger_type: triggerType,
-      status: "completed",
-      head_sha: headSha ?? null,
-      base_sha: baseSha ?? null,
-      analysis_version: "v1",
-    });
-
     const changedFiles = Array.isArray(context.changedFiles) ? context.changedFiles : [];
     logAnalysisEvent("analysis.persistence.start", { ...safeContext, headSha: pullRequest.headSha });
     const persisted = await saveAnalysisResult({
@@ -260,6 +249,17 @@ export async function analyzePullRequestIntelligence(
     if (!persisted.ok) {
       return { ok: false, error: "analysis_persistence_failed", status: 502, message: persisted.error };
     }
+
+    const job = createAnalysisJob({
+      user_id: userId,
+      repository_id: persisted.repositoryId,
+      pull_request_id: persisted.pullRequestId,
+      trigger_type: triggerType,
+      status: "completed",
+      head_sha: headSha ?? null,
+      base_sha: baseSha ?? null,
+      analysis_version: "v1",
+    });
 
     logAnalysisEvent("analysis.complete", { ...safeContext, headSha: pullRequest.headSha, duration: Date.now() - startedAt });
     return {

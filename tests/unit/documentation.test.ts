@@ -27,6 +27,7 @@ const context = (files: SurfaceChangedFile[]): SurfacePullRequestAnalysisInput =
   pullRequest: {
     id: "pr-docs",
     number: 12,
+    githubRepositoryId: 123,
     title: "Documentation classification",
     body: null,
     repositoryOwner: "acme",

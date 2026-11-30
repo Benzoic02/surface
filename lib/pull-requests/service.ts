@@ -87,10 +87,16 @@ function normalizePullRequestDetails(
   owner: string,
   repository: string,
 ): SurfacePullRequestDetails {
+  const githubRepositoryId = item.base?.repo?.id;
+  if (typeof githubRepositoryId !== "number" || !Number.isSafeInteger(githubRepositoryId) || githubRepositoryId <= 0) {
+    throw new Error("GitHub returned an invalid pull request repository ID");
+  }
+
   return {
     id: String(item.id),
     number: item.number,
     title: item.title,
+    githubRepositoryId,
     body: item.body,
     repositoryOwner: owner,
     repositoryName: repository,

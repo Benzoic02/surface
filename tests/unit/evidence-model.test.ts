@@ -10,6 +10,7 @@ const buildContext = (
   pullRequest: {
     id: "pr-1",
     number: 7,
+    githubRepositoryId: 123,
     title: "Evidence",
     body: null,
     repositoryOwner: "acme",
